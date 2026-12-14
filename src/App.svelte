@@ -1,0 +1,207 @@
+<!--
+  App shell. Two layouts:
+   - stage: a fixed 1024x768 (4:3) canvas scaled to fit, letterboxed on black. Laptops, desktops, TVs.
+   - stack: natural-width single column that scrolls. Phones and narrow windows.
+-->
+<script lang="ts">
+  import CrtOverlay from "./components/CrtOverlay.svelte";
+  import Boot from "./screens/Boot.svelte";
+  import Deliberation from "./screens/Deliberation.svelte";
+  import Status from "./screens/Status.svelte";
+  import Connections from "./screens/Connections.svelte";
+  import AlertTest from "./screens/AlertTest.svelte";
+  import { router, go, SCREENS } from "./lib/router.svelte";
+  import { settings, persistSettings } from "./lib/settings.svelte";
+  import { isDesktop } from "./lib/platform";
+  import UpdatePanel from "./components/UpdatePanel.svelte";
+  import { upd, checkForUpdate } from "./lib/updater.svelte";
+
+  // look for a new release shortly after start (desktop only, silent if offline)
+  if (isDesktop) setTimeout(() => checkForUpdate(true), 4000);
+
+  const W = 1024;
+  const H = 768;
+  let vw = $state(window.innerWidth);
+  let vh = $state(window.innerHeight);
+
+  const stack = $derived(vw < 760 || vh < 480 || vw / vh < 1);
+  const scale = $derived(Math.min(vw / W, vh / H));
+
+  $effect(() => {
+    document.documentElement.classList.toggle("calm", settings.calm);
+    document.documentElement.classList.toggle("desktop", isDesktop);
+    persistSettings();
+  });
+</script>
+
+<svelte:window bind:innerWidth={vw} bind:innerHeight={vh} />
+
+<div class="viewport" class:layout-stack={stack} class:layout-stage={!stack}>
+  <div
+    class="stage"
+    style:width={stack ? undefined : `${W}px`}
+    style:height={stack ? undefined : `${H}px`}
+    style:transform={stack ? undefined : `translate(-50%, -50%) scale(${scale})`}
+  >
+    {#if router.screen !== "boot"}
+      <nav class="strip" aria-label="Screens">
+        <span class="brand display">MAGI</span>
+        {#each SCREENS as s (s.id)}
+          <button class="tab" class:on={router.screen === s.id} aria-current={router.screen === s.id} onclick={() => go(s.id)}>
+            <span class="jp">{s.jp}</span><span class="ui">{s.en}</span>
+          </button>
+        {/each}
+        <span class="spacer"></span>
+        {#if isDesktop}
+          <button
+            class="tog ui upd"
+            class:avail={upd.phase === "available"}
+            onclick={() => {
+              upd.open = true;
+              if (upd.phase !== "available") checkForUpdate();
+            }}
+          >
+            {upd.phase === "available" ? `UPDATE v${upd.version} ▲` : `v${upd.current}`}
+          </button>
+        {/if}
+        <button class="tog ui" class:on={settings.clock} aria-pressed={settings.clock} onclick={() => (settings.clock = !settings.clock)}>
+          ITERATION TIME : {settings.clock ? "ON" : "OFF"}
+        </button>
+        <button
+          class="tog ui"
+          class:on={settings.scenario === "deadlock"}
+          title="Scripted demo scenario, used while no unit is linked to an AI"
+          onclick={() => (settings.scenario = settings.scenario === "nominal" ? "deadlock" : "nominal")}
+        >
+          DEMO : {settings.scenario === "nominal" ? "NOMINAL" : "DEADLOCK"}
+        </button>
+        <button class="tog ui" class:on={settings.calm} aria-pressed={settings.calm} onclick={() => (settings.calm = !settings.calm)}>
+          CALM : {settings.calm ? "ON" : "OFF"}
+        </button>
+      </nav>
+    {/if}
+
+    <main class="screen">
+      {#if router.screen === "boot"}
+        <Boot />
+      {:else if router.screen === "deliberation"}
+        <Deliberation />
+      {:else if router.screen === "status"}
+        <Status />
+      {:else if router.screen === "connections"}
+        <Connections />
+      {:else}
+        <AlertTest />
+      {/if}
+    </main>
+
+    {#if upd.open}<UpdatePanel />{/if}
+
+    <CrtOverlay />
+  </div>
+</div>
+
+<style>
+  .viewport {
+    position: fixed;
+    inset: 0;
+    background: var(--void);
+  }
+  .layout-stage .stage {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform-origin: center;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    background: var(--void);
+  }
+  .layout-stack {
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .layout-stack .stage {
+    position: relative;
+    min-height: 100%;
+    display: flex;
+    flex-direction: column;
+  }
+  .layout-stack :global(.crt) {
+    position: fixed;
+  }
+  .screen {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    padding: 6px;
+  }
+  .strip {
+    display: flex;
+    align-items: stretch;
+    gap: 2px;
+    border-bottom: 2px solid var(--amber);
+    padding: 4px 6px 0;
+    flex-wrap: wrap;
+  }
+  .brand {
+    font-size: 24px;
+    padding: 0 10px 0 4px;
+    text-shadow: var(--glow-amber);
+    align-self: center;
+  }
+  .tab {
+    display: flex;
+    align-items: baseline;
+    gap: 5px;
+    background: #000;
+    border: 1px solid var(--amber-deep);
+    border-bottom: none;
+    color: var(--amber-dim);
+    padding: 3px 9px 2px;
+    clip-path: polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 0 100%);
+  }
+  .tab .jp {
+    font-family: var(--font-jp-display);
+    font-weight: 800;
+    font-size: 14px;
+  }
+  .tab .ui {
+    font-size: 11px;
+  }
+  .tab:hover,
+  .tab:focus-visible {
+    color: var(--amber-hot);
+  }
+  .tab.on {
+    background: var(--amber);
+    border-color: var(--amber);
+    color: #000;
+  }
+  .spacer {
+    flex: 1;
+  }
+  .tog {
+    background: #000;
+    border: 1px solid var(--amber-deep);
+    color: var(--amber-dim);
+    font-size: 11px;
+    padding: 2px 8px;
+    margin-bottom: 4px;
+  }
+  .tog.on {
+    border-color: var(--amber);
+    color: var(--amber-hot);
+  }
+  .tog.avail {
+    background: var(--magi-green);
+    border-color: var(--magi-green);
+    color: #000;
+  }
+  .layout-stack .tab .ui {
+    display: none;
+  }
+  .layout-stack .brand {
+    font-size: 20px;
+  }
+</style>

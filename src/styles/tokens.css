@@ -1,0 +1,71 @@
+/*
+ * MAGI design tokens. Source of truth: Design/DESIGN_BIBLE.md, sections 2, 3 and 11.
+ * Change look-and-feel here first; components only reference these variables.
+ */
+:root {
+  /* colour: canvas */
+  --void: #000;
+  --abyss: #07070d;
+  --glass: #14141d;
+
+  /* colour: machine voice (chrome only, never "good" or "bad") */
+  --amber: #f78e05;
+  --amber-hot: #ffb23a;
+  --amber-dim: #b37c41;
+  --amber-deep: #6b4025;
+
+  /* colour: opinions */
+  --magi-green: #52f29a;
+  --phosphor: #58e886;
+  --mint: #69e6b6;
+  --terrain: #3c8d48;
+  --alert: #e3290f;
+  --alert-core: #d80605;
+  --blood: #8e0101;
+  --ember: #4f0001;
+  --sky: #43a8e7;
+  --sky-dim: #549ad4;
+  --violet: #a25f7e;
+  --violet-hot: #ba87a4;
+  --bone: #e7e2e4;
+  --ink: #2c2020;
+
+  /* type */
+  --font-display: "Archivo Variable", "Archivo", "Arial Narrow", sans-serif;
+  --font-jp-display: "Shippori Mincho B1", "Noto Serif JP", serif;
+  --font-jp-ui: "Noto Sans JP Variable", "Noto Sans JP", sans-serif;
+  --font-mono: "JetBrains Mono Variable", "JetBrains Mono", "IBM Plex Mono", monospace;
+  --font-seg: "DSEG7 Classic", monospace;
+  --stretch-display: 62%;
+  --stretch-ui: 72%;
+
+  --fs-10: 10px;
+  --fs-12: 12px;
+  --fs-14: 14px;
+  --fs-18: 18px;
+  --fs-28: 28px;
+  --fs-48: 48px;
+  --fs-96: 96px;
+
+  /* line + glow (CRT bloom, not neon) */
+  --rule: 1px;
+  --frame: 2px;
+  --glow-amber: 0 0 2px rgb(247 142 5 / 0.9), 0 0 12px rgb(247 142 5 / 0.35);
+  --glow-green: 0 0 2px rgb(82 242 154 / 0.9), 0 0 14px rgb(82 242 154 / 0.35);
+  --glow-red: 0 0 2px rgb(227 41 15 / 0.9), 0 0 16px rgb(227 41 15 / 0.4);
+  --glow-sky: 0 0 2px rgb(67 168 231 / 0.9), 0 0 14px rgb(67 168 231 / 0.35);
+
+  /* motion: linear or steps only; blink is 2 Hz, never above 3 Hz (WCAG 2.3.1) */
+  --snap: 0ms;
+  --draw: 200ms;
+  --blink: 500ms;
+  --ease: linear;
+
+  /* geometry */
+  --chamfer: 14px;
+  --skew: -32deg;
+
+  /* stage: the fixed 4:3 design canvas used on laptops, desktops and TVs */
+  --stage-w: 1024;
+  --stage-h: 768;
+}

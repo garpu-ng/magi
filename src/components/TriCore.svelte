@@ -1,0 +1,210 @@
+<!--
+  MAGI Tri-Core (bible 6.1): three interlocking chamfered slabs around a MAGI hub.
+  States per unit: idle (outline), thinking (hatched, blinking at 2 Hz),
+  approve (green), reject (red), none (blue with glitch blocks eating in).
+  Clicking a slab opens that unit's hidden answer.
+-->
+<script lang="ts">
+  import { UNITS, type UnitId } from "../lib/script";
+  import type { UnitState } from "../lib/deliberation.svelte";
+
+  let {
+    units,
+    onselect,
+    selectable = false,
+  }: { units: Record<UnitId, UnitState>; onselect?: (u: UnitId) => void; selectable?: boolean } = $props();
+
+  const SHAPES: Record<UnitId, { points: string; label: [number, number]; rotate?: number }> = {
+    balthasar: { points: "215,12 425,12 425,150 362,213 278,213 215,150", label: [320, 112] },
+    casper: { points: "12,176 168,176 240,248 240,402 12,402", label: [118, 300] },
+    melchior: { points: "628,176 472,176 400,248 400,402 628,402", label: [522, 300] },
+  };
+
+  // deterministic "glitch" blocks for the compromised / no-answer state
+  function blocks(seed: number) {
+    const out: { x: number; y: number; w: number; h: number; d: number }[] = [];
+    let s = seed;
+    const rnd = () => ((s = (s * 9301 + 49297) % 233280) / 233280);
+    for (let i = 0; i < 16; i++) {
+      out.push({ x: rnd() * 620, y: rnd() * 400, w: 14 + rnd() * 70, h: 6 + rnd() * 22, d: rnd() * 2.4 });
+    }
+    return out;
+  }
+  const GLITCH = { melchior: blocks(7), balthasar: blocks(19), casper: blocks(41) };
+
+  const ids: UnitId[] = ["balthasar", "casper", "melchior"];
+</script>
+
+<svg class="tricore" viewBox="0 0 640 414" role="group" aria-label="MAGI units">
+  <defs>
+    <pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <rect width="6" height="6" fill="#000" />
+      <rect width="2" height="6" fill="var(--amber-deep)" />
+    </pattern>
+    <pattern id="hatch-green" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)">
+      <rect width="6" height="6" fill="#000" />
+      <rect width="2" height="6" fill="var(--terrain)" />
+    </pattern>
+    {#each ids as id (id)}
+      <clipPath id="clip-{id}"><polygon points={SHAPES[id].points} /></clipPath>
+    {/each}
+  </defs>
+
+  <!-- connectors to the hub -->
+  <g class="conn">
+    <rect x="312" y="213" width="16" height="44" />
+    <rect x="240" y="306" width="38" height="12" />
+    <rect x="362" y="306" width="38" height="12" />
+  </g>
+
+  <text class="hub" x="320" y="324" text-anchor="middle">MAGI</text>
+
+  {#each ids as id, i (id)}
+    {@const st = units[id]}
+    {@const u = UNITS[id]}
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+    <g
+      class="unit {st}"
+      style:--phase="{i * 170}ms"
+      role={selectable ? "button" : undefined}
+      tabindex={selectable ? 0 : undefined}
+      aria-label="{u.name} {u.num}: {st}"
+      onclick={() => selectable && onselect?.(id)}
+      onkeydown={(e) => selectable && (e.key === "Enter" || e.key === " ") && onselect?.(id)}
+    >
+      <polygon class="fill" points={SHAPES[id].points} />
+      {#if st === "none"}
+        <g clip-path="url(#clip-{id})" class="glitch">
+          {#each GLITCH[id] as b, k (k)}
+            <rect x={b.x} y={b.y} width={b.w} height={b.h} style:animation-delay="{b.d}s" />
+          {/each}
+        </g>
+      {/if}
+      <polygon class="edge" points={SHAPES[id].points} />
+      <text class="label" x={SHAPES[id].label[0]} y={SHAPES[id].label[1]} text-anchor="middle">
+        {u.name}·{u.num}
+      </text>
+    </g>
+  {/each}
+</svg>
+
+<style>
+  .tricore {
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+    display: block;
+  }
+  .conn rect {
+    fill: var(--amber);
+    filter: drop-shadow(0 0 3px rgb(247 142 5 / 0.6));
+  }
+  .hub {
+    font-family: var(--font-display);
+    font-stretch: 75%;
+    font-weight: 900;
+    font-size: 30px;
+    letter-spacing: 0.06em;
+    fill: var(--amber);
+    filter: drop-shadow(0 0 4px rgb(247 142 5 / 0.6));
+  }
+  .unit {
+    outline: none;
+  }
+  .unit[role="button"] {
+    cursor: pointer;
+  }
+  .edge {
+    fill: none;
+    stroke: var(--amber);
+    stroke-width: 2;
+    filter: drop-shadow(0 0 3px rgb(247 142 5 / 0.55));
+  }
+  .unit:focus-visible .edge,
+  .unit[role="button"]:hover .edge {
+    stroke: var(--amber-hot);
+    stroke-width: 4;
+  }
+  .fill {
+    fill: #000;
+  }
+  .label {
+    font-family: var(--font-display);
+    font-stretch: 75%;
+    font-weight: 800;
+    font-size: 30px;
+    letter-spacing: 0.04em;
+    fill: var(--amber);
+  }
+
+  /* thinking: hatched ground blinking at 2 Hz, staggered per unit */
+  .thinking .fill,
+  .voting .fill {
+    fill: url(#hatch);
+    animation: think var(--blink) steps(1, end) infinite;
+    animation-delay: var(--phase);
+  }
+  .voting .fill {
+    fill: url(#hatch-green);
+  }
+  .thinking .label,
+  .voting .label {
+    fill: var(--amber-hot);
+  }
+  @keyframes think {
+    0%, 49.99% { fill-opacity: 1; }
+    50%, 100% { fill-opacity: 0; }
+  }
+
+  .approve .fill {
+    fill: var(--magi-green);
+    filter: drop-shadow(0 0 10px rgb(82 242 154 / 0.45));
+  }
+  .reject .fill {
+    fill: var(--alert);
+    filter: drop-shadow(0 0 10px rgb(227 41 15 / 0.45));
+  }
+  .none .fill {
+    fill: var(--sky);
+    filter: drop-shadow(0 0 10px rgb(67 168 231 / 0.45));
+  }
+  .approve .label,
+  .none .label {
+    fill: #04140b;
+  }
+  .reject .label {
+    fill: var(--ember);
+  }
+  .approve .edge { stroke: var(--magi-green); }
+  .reject .edge { stroke: var(--alert); }
+  .none .edge { stroke: var(--sky); }
+
+  /* glitch blocks: red pixel staircases flicking in and out in steps */
+  .glitch rect {
+    fill: var(--blood);
+    opacity: 0;
+    animation: eat 2.4s steps(1, end) infinite;
+  }
+  @keyframes eat {
+    0% { opacity: 0; }
+    20% { opacity: 1; }
+    60% { opacity: 1; }
+    75% { opacity: 0; }
+  }
+
+  :global(:root.calm) .thinking .fill,
+  :global(:root.calm) .voting .fill,
+  :global(:root.calm) .glitch rect {
+    animation: none;
+  }
+  :global(:root.calm) .glitch rect {
+    opacity: 0.8;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .thinking .fill,
+    .voting .fill,
+    .glitch rect {
+      animation: none;
+    }
+  }
+</style>
