@@ -54,7 +54,9 @@ http
     const j = JSON.parse(b || "{}");
     const sys = j.messages?.[0]?.content || "";
     const user = j.messages?.[j.messages.length - 1]?.content || "";
-    const who = sys.includes("MELCHIOR") ? "M" : sys.includes("BALTHASAR") ? "B" : "C";
+    // The shared MAGI prompt names all three brains; the first line says which one this is.
+    const me = (sys.match(/^YOU ARE (\w+)/) ?? sys.match(/You are (\w+)/))?.[1]?.toUpperCase() ?? "";
+    const who = me.startsWith("MELCHIOR") ? "M" : me.startsWith("BALTHASAR") ? "B" : "C";
     await delay(300 + Math.random() * 700);
     if (mode === "dead" && who !== "M") {
       res.statusCode = 500;
