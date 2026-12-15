@@ -15,6 +15,8 @@ import { demoUnits, DEMO_RULES } from "./demo";
 import { newSessionId, saveTurn, getSession, type Session } from "./sessions.svelte";
 import { audit } from "./audit";
 import { attachmentContext, type Attachment } from "./attachments";
+import { pol, policyBlock } from "./policy.svelte";
+import { applyRules, connectionBlocked } from "./policy";
 
 export type UnitState = "idle" | "thinking" | "voting" | "waiting" | Vote;
 
@@ -109,6 +111,19 @@ export function liveUnits(council: Council): EngineUnit[] {
     const cfg = unitCfg[id];
     const c = conns.list.find((x) => x.id === cfg.connectionId);
     const label = `${UNITS[id].name}-${UNITS[id].num}`;
+    const blocked = policyBlock() || (c ? connectionBlocked(c, pol.policy) : null);
+    if (c && blocked) {
+      return {
+        id,
+        label,
+        persona: council.personas[id],
+        model: "BLOCKED BY POLICY",
+        price: null,
+        call: async () => {
+          throw new Error(blocked);
+        },
+      };
+    }
     if (!c) {
       return {
         id,
@@ -168,7 +183,7 @@ export async function submit(proposal: string, opts: { followUp?: boolean; attac
   const live = anyLinked();
   magi.mode = live ? "LIVE" : "DEMO";
   const units = live ? liveUnits(council) : demoUnits(settings.scenario, council.personas);
-  const rules = live ? council.rules : DEMO_RULES;
+  const rules = live ? applyRules(council.rules, pol.policy).rules : DEMO_RULES;
   magi.models = Object.fromEntries(units.map((u) => [u.id, u.model]));
   const providerOf = (u: UnitId) => conns.list.find((x) => x.id === unitCfg[u].connectionId)?.provider ?? "none";
 

@@ -17,6 +17,8 @@
   import { magi, submit, reset, cancel } from "../lib/deliberation.svelte";
   import { settings } from "../lib/settings.svelte";
   import { activeCouncil, PROTOCOL_LABEL, RULE_LABEL } from "../lib/councils.svelte";
+  import { pol } from "../lib/policy.svelte";
+  import { applyRules } from "../lib/policy";
   import { UNITS, UNIT_ORDER, type UnitId } from "../lib/script";
   import { turnMarkdown, recordJson } from "../lib/report";
   import { saveText, stamp as fileStamp } from "../lib/files";
@@ -70,6 +72,7 @@
   let input: HTMLTextAreaElement | undefined = $state();
 
   const council = $derived(activeCouncil());
+  const effective = $derived(applyRules(council.rules, pol.policy));
   const live = $derived(magi.phase === "idle" ? anyLinked() : magi.mode === "LIVE");
   const o = $derived(magi.record?.outcome);
 
@@ -164,7 +167,7 @@
           {magi.phase === "idle" ? council.name : magi.council.name} ▸
         </button>
       </div>
-      <div>PROTOCOL : {live ? `${PROTOCOL_LABEL[council.rules.protocol]} · ${RULE_LABEL[council.rules.rule]}` : "QUICK · SCRIPTED"}</div>
+      <div>PROTOCOL : {live ? `${PROTOCOL_LABEL[effective.rules.protocol]} · ${RULE_LABEL[effective.rules.rule]}` : "QUICK · SCRIPTED"}{#if live && effective.changed.length}<span class="polmark" title="Adjusted by {pol.policy?.name} policy: {effective.changed.join(', ')}">&nbsp;·&nbsp;POLICY</span>{/if}</div>
       <div>EX_MODE : {live ? "LIVE" : "DEMO"}</div>
     </div>
   </div>
@@ -333,6 +336,11 @@
             {#if attErr}<li class="err">{attErr}</li>{/if}
           </ul>
         {/if}
+        {#if pol.policy?.notice || pol.error}
+          <div class="notice mono" class:bad={!!pol.error} role="note">
+            {pol.error ? `POLICY FILE BROKEN: LIVE RUNS ARE BLOCKED. ${pol.error}` : `${pol.policy?.name}: ${pol.policy?.notice}`}
+          </div>
+        {/if}
         <div class="pfoot mono">
           <span>{draft.length.toString().padStart(5, "0")}/20000</span>
           {#if !anyLinked()}
@@ -365,6 +373,21 @@
 </div>
 
 <style>
+  .notice {
+    font-size: 10px;
+    color: var(--amber);
+    border-left: 3px solid var(--amber);
+    padding: 2px 8px;
+    margin: 4px 0 0;
+    text-transform: uppercase;
+  }
+  .notice.bad {
+    color: var(--red, #ff3b30);
+    border-color: var(--red, #ff3b30);
+  }
+  .polmark {
+    color: var(--amber-hot);
+  }
   .delib {
     position: relative;
     height: 100%;

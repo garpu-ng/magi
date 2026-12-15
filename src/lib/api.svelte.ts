@@ -14,6 +14,8 @@ import { liveUnits } from "./deliberation.svelte";
 import { deliberate, type DeliberationRecord } from "./engine";
 import { newSessionId, saveTurn } from "./sessions.svelte";
 import { audit } from "./audit";
+import { pol } from "./policy.svelte";
+import { applyRules } from "./policy";
 import { ApiError, completion, modelsList, newToken, parseChat, sse, sseComment, chunk, streamTail, type ChatJob } from "./apiproto";
 
 export const api = $state({
@@ -77,11 +79,19 @@ export async function initApi() {
   const { listen } = await import("@tauri-apps/api/event");
   await listen<Req>("magi-api-request", (e) => void handle(e.payload));
   await listen<number>("magi-api-cancel", (e) => running.get(e.payload)?.abort());
-  if (settings.apiEnabled) await startApi();
+  if (settings.apiEnabled && apiAllowed()) await startApi();
 }
+
+export const apiAllowed = () => pol.policy?.localApi !== false;
 
 export async function startApi() {
   api.error = "";
+  if (!apiAllowed()) {
+    api.error = `THE LOCAL API IS TURNED OFF BY ${pol.policy?.name.toUpperCase()} POLICY`;
+    settings.apiEnabled = false;
+    persistSettings();
+    return;
+  }
   try {
     if (!api.token) api.token = await loadToken();
     const s = await invoke<{ running: boolean; port: number | null }>("api_start", { port: settings.apiPort, token: api.token });
@@ -127,6 +137,7 @@ async function handle(r: Req) {
       throw new ApiError(400, "body is not valid JSON");
     }
     const job = parseChat(body, allCouncils(), activeCouncil());
+    job.rules = applyRules(job.rules, pol.policy).rules; // per-request overrides can't escape the policy
     if (!conns.loaded) await refresh().catch(() => {});
     if (!anyLinked()) throw new ApiError(409, "no AI is linked to the MAGI units yet (open MAGI, CONNECTIONS)", "not_configured");
     await run(r.id, job);

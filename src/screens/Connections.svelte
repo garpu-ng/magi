@@ -5,6 +5,8 @@
 <script lang="ts">
   import KanjiHead from "../components/KanjiHead.svelte";
   import { PRESETS, presetById, type ProviderPreset } from "../lib/providers";
+  import { pol } from "../lib/policy.svelte";
+  import { connectionBlocked } from "../lib/policy";
   import { conns, refresh, saveConnection, deleteConnection, type Connection } from "../lib/connections.svelte";
   import { units, persistUnits } from "../lib/units.svelte";
   import { listModels, ping } from "../lib/llm";
@@ -22,7 +24,7 @@
   let msg = $state<{ text: string; tone: "ok" | "err" | "info" } | null>(null);
   let busy = $state(false);
   const preset = $derived(presetById(presetId));
-  const presets = $derived(PRESETS.filter((p) => isDesktop || !p.desktopOnly));
+  const presets = $derived(PRESETS.filter((p) => (isDesktop || !p.desktopOnly) && (!pol.policy?.providers || pol.policy.providers.includes(p.id))));
   const groups = ["KEY", "LOCAL", "SUBSCRIPTION", "CUSTOM"] as const;
   const GROUP_LABEL = { KEY: "API KEY", LOCAL: "LOCAL MODEL", SUBSCRIPTION: "SUBSCRIPTION (DESKTOP)", CUSTOM: "CUSTOM" };
 
@@ -161,6 +163,7 @@
             <span class="nm ui">{c.name}</span>
             <span class="badge ui">{presetOf(c).group === "SUBSCRIPTION" ? "PLAN" : c.api.toUpperCase()}</span>
             {#if c.hasKey}<span class="badge ok ui">KEY · {c.keyStore}</span>{:else if presetOf(c).needsKey}<span class="badge bad ui">NO KEY</span>{/if}
+            {#if connectionBlocked(c, pol.policy)}<span class="badge bad ui" title={connectionBlocked(c, pol.policy)}>BLOCKED BY POLICY</span>{/if}
           </div>
           <div class="url mono">{c.api === "cli" ? `RUNS ${c.baseUrl.toUpperCase()} CLI ON THIS COMPUTER` : c.baseUrl}</div>
           <div class="ractions">

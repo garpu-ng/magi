@@ -17,13 +17,15 @@
   import { reset } from "./lib/deliberation.svelte";
   import { loadCouncils } from "./lib/councils.svelte";
   import { initApi, api } from "./lib/api.svelte";
-  import { loadArchive } from "./lib/sessions.svelte";
+  import { loadArchive, applyRetention } from "./lib/sessions.svelte";
+  import { loadPolicy, pol } from "./lib/policy.svelte";
 
-  loadCouncils()
+  // The policy comes first: it narrows councils, prunes the archive and can forbid the API.
+  loadPolicy()
     .catch(() => {})
+    .then(() => Promise.all([loadCouncils().catch(() => {}), loadArchive().then(() => applyRetention(pol.policy?.retentionDays)).catch(() => {})]))
     .then(() => initApi())
     .catch(() => {});
-  loadArchive().catch(() => {});
   let settingsOpen = $state(false);
   let paletteOpen = $state(false);
 
@@ -109,6 +111,11 @@
             }}
           >
             {upd.phase === "available" ? `UPDATE v${upd.version} ▲` : `v${upd.current}`}
+          </button>
+        {/if}
+        {#if pol.policy || pol.error}
+          <button class="tog ui" class:bad={!!pol.error} title={pol.error ? `Policy file broken: ${pol.error}` : `Managed by ${pol.policy?.name} (${pol.source})`} onclick={() => (settingsOpen = true)}>
+            <span class="jp">管理</span> {pol.error ? "POLICY ERROR" : pol.policy?.name.toUpperCase()}
           </button>
         {/if}
         {#if api.running}
@@ -251,6 +258,10 @@
   .tog.on {
     border-color: var(--amber);
     color: var(--amber-hot);
+  }
+  .tog.bad {
+    border-color: var(--red, #ff3b30);
+    color: var(--red, #ff3b30);
   }
   .tog.avail {
     background: var(--magi-green);

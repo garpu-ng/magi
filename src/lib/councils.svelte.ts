@@ -6,6 +6,8 @@
 import { DEFAULT_RULES, type Rules } from "./engine";
 import type { UnitId } from "./script";
 import { getDoc, setDoc } from "./store";
+import { pol } from "./policy.svelte";
+import { councilAllowed } from "./policy";
 
 export interface Council {
   id: string;
@@ -106,8 +108,14 @@ export const councils = $state({
   loaded: false,
 });
 
-export const allCouncils = () => [...PRESETS, ...councils.custom];
-export const activeCouncil = (): Council => allCouncils().find((c) => c.id === councils.activeId) ?? PRESETS[0];
+/** Every council the user may use (the organisation policy can narrow the list). */
+export const allCouncils = () => [...PRESETS, ...councils.custom].filter((c) => councilAllowed(c, pol.policy));
+export const activeCouncil = (): Council => {
+  const all = allCouncils();
+  return all.find((c) => c.id === councils.activeId) ?? all[0] ?? PRESETS[0];
+};
+/** May the user create, duplicate or import councils? */
+export const canCustomise = () => pol.policy?.customCouncils !== false;
 
 export async function loadCouncils() {
   const saved = await getDoc<Council[]>("councils");

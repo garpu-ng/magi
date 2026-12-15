@@ -40,6 +40,7 @@ fn build(
     headers: Option<HashMap<String, String>>,
 ) -> Result<reqwest::RequestBuilder, String> {
     let conn = find(app, connection_id)?;
+    crate::policy::check(app, &conn.provider, Some(&conn.base_url))?;
     if !path.starts_with('/') || path.contains("://") || path.contains("..") {
         return Err("invalid path".into());
     }

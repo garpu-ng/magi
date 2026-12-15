@@ -7,7 +7,26 @@
   import { saveText, stamp } from "../lib/files";
   import { fmtUsd } from "../lib/pricing";
   import { isDesktop } from "../lib/platform";
-  import { api, startApi, stopApi, regenerateToken } from "../lib/api.svelte";
+  import { api, startApi, stopApi, regenerateToken, apiAllowed } from "../lib/api.svelte";
+  import { pol } from "../lib/policy.svelte";
+  import { PROTOCOL_LABEL, RULE_LABEL } from "../lib/councils.svelte";
+
+  const policyLines = $derived.by(() => {
+    const p = pol.policy;
+    if (!p) return [] as string[];
+    const l: string[] = [];
+    if (p.providers) l.push(`PROVIDERS: ${p.providers.join(", ")}`);
+    if (p.hosts) l.push(`HOSTS: ${p.hosts.join(", ")}`);
+    if (p.protocols) l.push(`PROTOCOLS: ${p.protocols.map((x) => PROTOCOL_LABEL[x]).join(", ")}`);
+    if (p.rules) l.push(`RULES: ${p.rules.map((x) => RULE_LABEL[x]).join(", ")}`);
+    if (p.requireVeto) l.push("VETO ALWAYS ON");
+    if (p.maxBudgetUsd != null) l.push(`BUDGET CAP: $${p.maxBudgetUsd} PER QUESTION`);
+    if (p.councils) l.push(`COUNCILS: ${p.councils.join(", ")}`);
+    if (!p.customCouncils) l.push("NO CUSTOM COUNCILS");
+    if (!p.localApi) l.push("LOCAL API OFF");
+    if (p.retentionDays) l.push(`ARCHIVE KEPT ${p.retentionDays} DAYS`);
+    return l;
+  });
 
   let showToken = $state(false);
   let copied = $state("");
@@ -76,8 +95,22 @@
   </div>
   <p class="note mono">ONE LINE PER MODEL CALL: TIME, UNIT, PROVIDER, MODEL, TOKENS, COST, DURATION, ERRORS. NEVER THE PROMPT OR THE ANSWER.</p>
 
+  {#if pol.policy || pol.error}
+    <h3 class="ui">ORGANISATION POLICY</h3>
+    {#if pol.error}
+      <p class="note mono err">THE POLICY FILE IS BROKEN, SO LIVE RUNS ARE BLOCKED: {pol.error}</p>
+    {:else if pol.policy}
+      <div class="row"><b>MANAGED BY</b> <span>{pol.policy.name.toUpperCase()}</span></div>
+      {#each policyLines as l (l)}<div class="row"><span>· {l.toUpperCase()}</span></div>{/each}
+      {#each pol.warnings as w (w)}<p class="note mono">WARNING: {w.toUpperCase()}</p>{/each}
+    {/if}
+    <p class="note mono">FROM {pol.source}</p>
+  {/if}
+
   <h3 class="ui">LOCAL API</h3>
-  {#if isDesktop}
+  {#if isDesktop && !apiAllowed()}
+    <p class="note mono">TURNED OFF BY {pol.policy?.name.toUpperCase()} POLICY.</p>
+  {:else if isDesktop}
     <div class="row">
       <label class="row inl"><input type="checkbox" checked={api.running} onchange={(e) => (e.currentTarget.checked ? startApi() : stopApi())} /> <b>SERVE THE COUNCIL</b></label>
       <b>PORT</b>

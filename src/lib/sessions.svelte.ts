@@ -51,6 +51,19 @@ export async function loadArchive() {
   archive.loaded = true;
 }
 
+/** Delete sessions last touched more than `days` ago (organisation retention policy). */
+export async function applyRetention(days: number | null | undefined, now = Date.now()) {
+  if (!days) return 0;
+  const cutoff = now - days * 86_400_000;
+  const old = archive.index.filter((m) => m.updatedAt < cutoff);
+  for (const m of old) await deleteDoc(key(m.id)).catch(() => {});
+  if (old.length) {
+    archive.index = archive.index.filter((m) => m.updatedAt >= cutoff);
+    await writeIndex();
+  }
+  return old.length;
+}
+
 function metaOf(s: Session): SessionMeta {
   const last = s.turns[s.turns.length - 1];
   const costs = s.turns.map((t) => t.record.cost);

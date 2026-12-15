@@ -84,6 +84,43 @@ print(r.model_extra["magi"]["verdict"], r.model_extra["magi"]["tally"])  # plus 
   carry a browser `Origin`, and needs the bearer token (regenerate it any time). Every API question is
   saved to the archive (tagged API) and written to the audit log.
 
+## Organisation policy (for IT departments)
+
+Deploy a `policy.json` to control what MAGI may do on managed machines. The machine-wide file wins and
+needs admin rights to change:
+
+| OS | Machine-wide path |
+|---|---|
+| Windows | `%ProgramData%\MAGI\policy.json` |
+| macOS | `/Library/Application Support/MAGI/policy.json` |
+| Linux | `/etc/magi/policy.json` |
+
+(A `policy.json` in the app's config folder is used when there is no machine-wide file. In the browser
+build, a `policy.json` served next to `index.html` applies.)
+
+```json
+{
+  "name": "Acme Corp",
+  "notice": "Do not paste customer personal data.",
+  "providers": ["anthropic", "ollama", "custom"],
+  "hosts": ["api.anthropic.com", "localhost", "*.openai.azure.com"],
+  "protocols": ["debate", "deep"],
+  "rules": ["majority", "unanimous"],
+  "requireVeto": true,
+  "maxBudgetUsd": 2,
+  "customCouncils": false,
+  "councils": ["general", "code-review", "legal"],
+  "localApi": false,
+  "retentionDays": 90
+}
+```
+
+Every field is optional. Provider and host lists are also enforced in the Rust layer on every model call,
+so they hold even if the UI is bypassed. Council rules are adjusted to the policy (marked POLICY on the
+main screen), per-request API overrides can't escape it, and archive entries past `retentionDays` are
+deleted at start-up. A policy file that exists but is invalid blocks all live runs until it is fixed, and
+the app shows why.
+
 ## Why Tauri 2 (not Electron)
 
 - **Size:** Tauri uses the OS webview, so installers are ~19 MB (mostly bundled fonts) instead of 100 MB+ with a bundled Chromium.
@@ -107,6 +144,7 @@ src/
   lib/report.ts          Markdown and JSON exports
   lib/attachments.ts     reading attached files (images, PDF text, text/code)
   lib/audit.ts           audit log (metadata only) and CSV export
+  lib/policy.ts          organisation policy: validation and how it narrows rules, providers, councils (pure, tested)
   lib/apiproto.ts        local API: OpenAI request parsing and response shapes (pure, tested)
   lib/api.svelte.ts      local API: runs API questions headless, archives and audits them
   lib/store.ts           local document store (desktop: app data folder, browser: localStorage)
@@ -116,7 +154,8 @@ src/
   screens/               Deliberation, Archive, Councils, Connections, Status, AlertTest, Boot
 src-tauri/src/           desktop shell (Rust): http.rs (streaming model calls), cancel.rs, cli.rs (subscription CLIs),
                          connections.rs (keychain), store.rs (sessions + audit log on disk), files.rs (save/open dialogs),
-                         api.rs (local OpenAI-compatible server: loopback, token, Host/Origin checks)
+                         api.rs (local OpenAI-compatible server: loopback, token, Host/Origin checks),
+                         policy.rs (organisation policy file, enforced on every model call)
 tests/unit/              Vitest: engine, streaming decoders, JSON, audit, local API protocol
 tests/e2e/               Playwright: whole deliberations against tests/mock-llm.mjs (a fake model server)
 .github/workflows/       ci.yml (typecheck, tests, Rust check on every push), release.yml (tag v* -> installers)
@@ -150,7 +189,6 @@ It is unsigned, so Windows SmartScreen asks "Run anyway" on first launch.
 
 ## Not yet done
 
-- Organisation policy file (allowed providers, required rules, budget caps) for company rollouts.
 - Windows and macOS builds are unsigned: SmartScreen "Run anyway" / right-click → Open the first time.
 - Frameless window with a custom title strip (bible 10.5), sound.
 - Subset the Japanese fonts to shrink the bundle.

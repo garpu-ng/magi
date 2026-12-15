@@ -14,6 +14,7 @@ mod cli;
 mod connections;
 mod files;
 mod http;
+mod policy;
 mod store;
 
 use serde::Serialize;
@@ -43,6 +44,7 @@ pub fn run() {
         .plugin(tauri_plugin_process::init())
         .invoke_handler(tauri::generate_handler![
             host_info,
+            policy::policy_get,
             api::api_start,
             api::api_stop,
             api::api_status,

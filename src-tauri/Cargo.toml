@@ -1,6 +1,6 @@
 [package]
 name = "magi-system"
-version = "0.5.0"
+version = "0.6.0"
 description = "MAGI System desktop shell"
 authors = ["MAGI System project"]
 edition = "2024"

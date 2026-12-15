@@ -11,6 +11,7 @@
     saveCouncil,
     deleteCouncil,
     newCouncilFrom,
+    canCustomise,
     exportCouncil,
     importCouncil,
     PROTOCOL_LABEL,
@@ -109,7 +110,11 @@
         </li>
       {/each}
     </ul>
-    <button class="mini" onclick={doImport}>IMPORT COUNCIL FILE…</button>
+    {#if canCustomise()}
+      <button class="mini" onclick={doImport}>IMPORT COUNCIL FILE…</button>
+    {:else}
+      <p class="mono hint">CUSTOM COUNCILS ARE TURNED OFF BY YOUR ORGANISATION'S POLICY.</p>
+    {/if}
   </section>
 
   <section class="edit">
@@ -188,10 +193,10 @@
     <footer>
       {#if readOnly}
         <span class="mono hint">PRESETS ARE READ-ONLY.</span>
-        <button class="mini" onclick={duplicate}>DUPLICATE TO EDIT</button>
+        {#if canCustomise()}<button class="mini" onclick={duplicate}>DUPLICATE TO EDIT</button>{/if}
       {:else}
         <button class="btn" onclick={save} disabled={!dirty}>保存 · SAVE</button>
-        <button class="mini" onclick={duplicate}>DUPLICATE</button>
+        {#if canCustomise()}<button class="mini" onclick={duplicate}>DUPLICATE</button>{/if}
         <button class="mini danger" onclick={del}>{confirmDel ? "CONFIRM DELETE" : "DELETE"}</button>
       {/if}
       <button class="mini" onclick={doExport}>EXPORT</button>

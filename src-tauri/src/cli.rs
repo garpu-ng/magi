@@ -68,6 +68,7 @@ pub struct CliResult {
 
 #[tauri::command]
 pub async fn cli_run(
+    app: tauri::AppHandle,
     id: String,
     prompt: String,
     model: Option<String>,
@@ -75,6 +76,7 @@ pub async fn cli_run(
 ) -> Result<CliResult, String> {
     let (cancelled, _guard) = cancel::register(request_id.as_deref().unwrap_or(""));
     let (_, bin, _) = CLIS.iter().find(|(i, _, _)| *i == id).ok_or("unknown CLI")?;
+    crate::policy::check(&app, &format!("{id}-cli"), None)?;
     let exe = locate(bin).ok_or_else(|| format!("{bin} not found on this computer"))?;
     let work = std::env::temp_dir().join(format!("magi-{}-{}", id, std::process::id()));
     std::fs::create_dir_all(&work).map_err(|e| e.to_string())?;
