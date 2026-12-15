@@ -107,7 +107,7 @@
             <span class="code mono">CODE : {r.code}</span>
             <span class="v">{VJ[r.verdict]}</span>
             <span class="t">{r.pinned ? "◆ " : ""}{r.title}</span>
-            <span class="d mono">{date(r.updatedAt)}{r.turns > 1 ? ` · ${r.turns} TURNS` : ""} · {r.council}</span>
+            <span class="d mono">{date(r.updatedAt)}{r.turns > 1 ? ` · ${r.turns} TURNS` : ""} · {r.council}{r.api ? " · VIA API" : ""}</span>
           </button>
         </li>
       {:else}
@@ -137,7 +137,7 @@
           <article class="turn {o.verdict}">
             <div class="th mono">
               <span class="badge">{VJ[o.verdict]} {VE[o.verdict]} {o.tally}</span>
-              <span>CODE {t.code} · {date(t.at)} · {t.council.name} · {t.mode} · {(t.record.ms / 1000).toFixed(1)}S · {t.mode === "DEMO" ? "$0" : t.record.costKnown ? fmtUsd(t.record.cost) : "COST N/A"}</span>
+              <span>CODE {t.code} · {date(t.at)} · {t.council.name} · {t.source === "api" ? "API" : t.mode} · {(t.record.ms / 1000).toFixed(1)}S · {t.mode === "DEMO" ? "$0" : t.record.costKnown ? fmtUsd(t.record.cost) : "COST N/A"}</span>
             </div>
             <blockquote class="mono">&gt; {t.record.proposal}</blockquote>
             {#if o.final}

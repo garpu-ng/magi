@@ -6,6 +6,20 @@
   import { readAudit, toCsv } from "../lib/audit";
   import { saveText, stamp } from "../lib/files";
   import { fmtUsd } from "../lib/pricing";
+  import { isDesktop } from "../lib/platform";
+  import { api, startApi, stopApi, regenerateToken } from "../lib/api.svelte";
+
+  let showToken = $state(false);
+  let copied = $state("");
+  const base = $derived(`http://127.0.0.1:${api.port ?? settings.apiPort}/v1`);
+  const example = $derived(
+    `curl ${base}/chat/completions \\\n  -H "Authorization: Bearer ${showToken ? api.token : "$MAGI_TOKEN"}" \\\n  -H "Content-Type: application/json" \\\n  -d '{"model":"magi","messages":[{"role":"user","content":"Should we ship on Friday?"}]}'`,
+  );
+  async function copy(what: string, text: string) {
+    await navigator.clipboard.writeText(text).catch(() => {});
+    copied = what;
+    setTimeout(() => (copied = ""), 1500);
+  }
 
   let auditInfo = $state("");
   readAudit()
@@ -62,6 +76,31 @@
   </div>
   <p class="note mono">ONE LINE PER MODEL CALL: TIME, UNIT, PROVIDER, MODEL, TOKENS, COST, DURATION, ERRORS. NEVER THE PROMPT OR THE ANSWER.</p>
 
+  <h3 class="ui">LOCAL API</h3>
+  {#if isDesktop}
+    <div class="row">
+      <label class="row inl"><input type="checkbox" checked={api.running} onchange={(e) => (e.currentTarget.checked ? startApi() : stopApi())} /> <b>SERVE THE COUNCIL</b></label>
+      <b>PORT</b>
+      <input class="num" inputmode="numeric" aria-label="API port" value={settings.apiPort} onchange={(e) => ((settings.apiPort = clampInt(e.currentTarget.value, 1024, 65535, 7377)), api.running && startApi())} />
+      <span>{api.running ? `RUNNING · ${api.served} SERVED${api.active ? ` · ${api.active} ACTIVE` : ""}` : "OFF"}</span>
+    </div>
+    {#if api.error}<p class="note mono err">{api.error}</p>{/if}
+    <div class="row">
+      <b>TOKEN</b>
+      <code class="tok">{showToken ? api.token : "magi-••••••••••••"}</code>
+      <button class="mini" onclick={() => (showToken = !showToken)}>{showToken ? "HIDE" : "SHOW"}</button>
+      <button class="mini" onclick={() => copy("token", api.token)}>{copied === "token" ? "COPIED" : "COPY"}</button>
+      <button class="mini" onclick={regenerateToken}>NEW</button>
+    </div>
+    <div class="row">
+      <b>BASE URL</b> <code class="tok">{base}</code>
+      <button class="mini" onclick={() => copy("curl", example)}>{copied === "curl" ? "COPIED" : "COPY CURL EXAMPLE"}</button>
+    </div>
+    <p class="note mono">OPENAI-COMPATIBLE. MODEL "magi" USES THE ACTIVE COUNCIL, "magi:&lt;id&gt;" A NAMED ONE (GET /v1/models). ONLY THIS MACHINE CAN CONNECT; BROWSER PAGES ARE REFUSED. ANSWERS ARE ARCHIVED AND AUDITED.</p>
+  {:else}
+    <p class="note mono">AVAILABLE IN THE DESKTOP APP: LETS SCRIPTS, EDITORS AND AGENTS ON THIS MACHINE ASK THE COUNCIL THROUGH AN OPENAI-COMPATIBLE ENDPOINT.</p>
+  {/if}
+
   <h3 class="ui">DEMO (NO AI LINKED)</h3>
   <div class="row">
     <b>SCENARIO</b>
@@ -95,6 +134,24 @@
     border: 2px solid var(--amber);
     padding: 12px 14px 14px;
     clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 14px 100%, 0 calc(100% - 14px));
+    max-height: calc(100% - 56px);
+    overflow-y: auto;
+  }
+  .tok {
+    font: 11px var(--font-mono, monospace);
+    color: var(--amber);
+    border: 1px solid var(--amber-deep);
+    padding: 1px 5px;
+    overflow-wrap: anywhere;
+    min-width: 0;
+  }
+  .row.inl {
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  .err {
+    color: var(--red, #ff3b30);
   }
   .panel:focus {
     outline: none;

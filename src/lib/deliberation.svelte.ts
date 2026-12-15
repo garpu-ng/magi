@@ -104,7 +104,7 @@ function begin(proposal: string, council: Council) {
   for (const u of UNIT_ORDER) magi.units[u] = "thinking";
 }
 
-function liveUnits(council: Council): EngineUnit[] {
+export function liveUnits(council: Council): EngineUnit[] {
   return UNIT_ORDER.map((id) => {
     const cfg = unitCfg[id];
     const c = conns.list.find((x) => x.id === cfg.connectionId);

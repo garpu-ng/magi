@@ -8,6 +8,7 @@
 //! - running AI command-line tools the user has installed and signed in to themselves
 //!   (Codex CLI, Claude Code, Gemini CLI), so existing subscriptions can be used.
 
+mod api;
 mod cancel;
 mod cli;
 mod connections;
@@ -42,6 +43,12 @@ pub fn run() {
         .plugin(tauri_plugin_process::init())
         .invoke_handler(tauri::generate_handler![
             host_info,
+            api::api_start,
+            api::api_stop,
+            api::api_status,
+            api::api_head,
+            api::api_chunk,
+            api::api_end,
             connections::connections_list,
             connections::connection_save,
             connections::connection_delete,

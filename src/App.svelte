@@ -16,9 +16,13 @@
   import Palette from "./components/Palette.svelte";
   import { reset } from "./lib/deliberation.svelte";
   import { loadCouncils } from "./lib/councils.svelte";
+  import { initApi, api } from "./lib/api.svelte";
   import { loadArchive } from "./lib/sessions.svelte";
 
-  loadCouncils().catch(() => {});
+  loadCouncils()
+    .catch(() => {})
+    .then(() => initApi())
+    .catch(() => {});
   loadArchive().catch(() => {});
   let settingsOpen = $state(false);
   let paletteOpen = $state(false);
@@ -105,6 +109,11 @@
             }}
           >
             {upd.phase === "available" ? `UPDATE v${upd.version} ▲` : `v${upd.current}`}
+          </button>
+        {/if}
+        {#if api.running}
+          <button class="tog ui" class:on={api.active > 0} title="Local API on 127.0.0.1:{api.port}: {api.served} answered" onclick={() => (settingsOpen = true)}>
+            API {api.active > 0 ? `● ${api.active}` : "○"}
           </button>
         {/if}
         <button class="tog ui" aria-haspopup="dialog" title="Command palette (Ctrl+K)" onclick={() => (paletteOpen = true)}>

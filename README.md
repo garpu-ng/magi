@@ -51,6 +51,39 @@ Every turn is saved in **記録 ARCHIVE** on this machine only: search it, pin s
 or the full JSON record, or continue a session with a follow-up (the council remembers the earlier resolutions).
 With no unit linked, the app runs the scripted demo through the same engine.
 
+Attach files to a question (button, drag and drop, or paste): images go to vision models, PDFs are read
+locally (pdf.js), text and code files are inlined. **Ctrl/Cmd+K** opens the command palette (screens,
+councils, past questions, settings); Ctrl+N starts a new question, Ctrl+1…5 switch screens. The **audit log**
+(settings) keeps one line per model call (time, unit, provider, model, tokens, cost, duration, errors),
+never the prompt or the answer, and exports to CSV.
+
+## Local API: ask the council from any tool
+
+The desktop app can serve the council as an **OpenAI-compatible endpoint** on `127.0.0.1` (settings,
+LOCAL API). Anything that speaks the OpenAI chat API (scripts, editors, agent frameworks) can then use
+MAGI as its model:
+
+```python
+from openai import OpenAI
+magi = OpenAI(base_url="http://127.0.0.1:7377/v1", api_key="<token from settings>")
+r = magi.chat.completions.create(
+    model="magi",                       # the active council, or "magi:<council-id>" (GET /v1/models)
+    messages=[{"role": "user", "content": "Should we migrate to Postgres 18 this quarter?"}],
+    extra_body={"magi": {"protocol": "deep", "rule": "unanimous"}},  # optional rule overrides
+)
+print(r.choices[0].message.content)     # the agreed answer (or MAGI DEADLOCK / MAGI VETO)
+print(r.model_extra["magi"]["verdict"], r.model_extra["magi"]["tally"])  # plus the full record
+```
+
+- `system` messages become context; earlier user/assistant pairs become the follow-up history;
+  images can be sent as `data:` URLs. `stream: true` sends stage progress as SSE comments and the answer
+  as content chunks.
+- Optional `magi` fields: `protocol` (quick, debate, deep), `rule` (majority, unanimous, weighted),
+  `veto`, `budget_usd`, `record: false` to leave out the full deliberation record.
+- Security: listens on loopback only, checks the `Host` header (no DNS rebinding), refuses requests that
+  carry a browser `Origin`, and needs the bearer token (regenerate it any time). Every API question is
+  saved to the archive (tagged API) and written to the audit log.
+
 ## Why Tauri 2 (not Electron)
 
 - **Size:** Tauri uses the OS webview, so installers are ~19 MB (mostly bundled fonts) instead of 100 MB+ with a bundled Chromium.
@@ -72,14 +105,19 @@ src/
   lib/councils.svelte.ts council presets, custom councils, import/export
   lib/sessions.svelte.ts archive: sessions, turns, search
   lib/report.ts          Markdown and JSON exports
+  lib/attachments.ts     reading attached files (images, PDF text, text/code)
+  lib/audit.ts           audit log (metadata only) and CSV export
+  lib/apiproto.ts        local API: OpenAI request parsing and response shapes (pure, tested)
+  lib/api.svelte.ts      local API: runs API questions headless, archives and audits them
   lib/store.ts           local document store (desktop: app data folder, browser: localStorage)
   lib/connections.svelte.ts  connections + transport (desktop: Rust/keychain, browser: fetch)
   lib/providers.ts       provider presets
   components/            TriCore, StageBar, UnitDetail, Markdown, Takeover, IterationClock, SettingsPanel, ...
   screens/               Deliberation, Archive, Councils, Connections, Status, AlertTest, Boot
 src-tauri/src/           desktop shell (Rust): http.rs (streaming model calls), cancel.rs, cli.rs (subscription CLIs),
-                         connections.rs (keychain), store.rs (sessions on disk), files.rs (save/open dialogs)
-tests/unit/              Vitest: engine, streaming decoders, JSON, pricing
+                         connections.rs (keychain), store.rs (sessions + audit log on disk), files.rs (save/open dialogs),
+                         api.rs (local OpenAI-compatible server: loopback, token, Host/Origin checks)
+tests/unit/              Vitest: engine, streaming decoders, JSON, audit, local API protocol
 tests/e2e/               Playwright: whole deliberations against tests/mock-llm.mjs (a fake model server)
 .github/workflows/       ci.yml (typecheck, tests, Rust check on every push), release.yml (tag v* -> installers)
 ```
@@ -112,7 +150,7 @@ It is unsigned, so Windows SmartScreen asks "Run anyway" on first launch.
 
 ## Not yet done
 
-- Attachments (files, images), a local OpenAI-compatible MAGI API for other tools, command palette, audit log.
+- Organisation policy file (allowed providers, required rules, budget caps) for company rollouts.
 - Windows and macOS builds are unsigned: SmartScreen "Run anyway" / right-click → Open the first time.
 - Frameless window with a custom title strip (bible 10.5), sound.
 - Subset the Japanese fonts to shrink the bundle.

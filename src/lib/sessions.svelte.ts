@@ -11,6 +11,8 @@ export interface SessionTurn {
   mode: "LIVE" | "DEMO";
   council: { id: string; name: string };
   record: DeliberationRecord;
+  /** Where the question came from: the app itself, or the local API. */
+  source?: "app" | "api";
 }
 
 export interface Session {
@@ -31,6 +33,8 @@ export interface SessionMeta {
   verdict: Verdict;
   code: number;
   council: string;
+  /** Set when the session came in through the local API. */
+  api?: boolean;
   cost: number | null;
   /** Lower-case text for search: proposals and final answers. */
   text: string;
@@ -59,6 +63,7 @@ function metaOf(s: Session): SessionMeta {
     verdict: last.record.outcome.verdict,
     code: last.code,
     council: last.council.name,
+    ...(s.turns.some((t) => t.source === "api") ? { api: true } : {}),
     cost: costs.every((c) => c == null) ? null : costs.reduce<number>((a, c) => a + (c ?? 0), 0),
     text: s.turns
       .map((t) => `${t.record.proposal}\n${t.record.outcome.final ?? ""}`)
