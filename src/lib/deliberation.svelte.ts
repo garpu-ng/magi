@@ -1,17 +1,20 @@
 /*
- * Deliberation state machine: idle -> deliberating -> resolved (approve | deadlock).
- * DEMO mode (no unit linked to an AI): scripted, always the same resolution.
- * LIVE mode: real models via ./protocol.ts (answer round, then cross-vote round). 2-of-3 wins.
+ * The app's view of a deliberation: runs the engine (live models or the scripted demo),
+ * mirrors its progress into reactive state for the screens, and saves every finished
+ * turn to the session archive. A follow-up question continues the current session.
  */
-import type { UnitResult } from "./backend";
-import { SCENARIOS, UNITS, UNIT_ORDER, type UnitId, type Vote } from "./script";
+import { deliberate, type DeliberationRecord, type Entry, type EngineUnit, type RoundKind, type Turn, type Verdict } from "./engine";
+import { UNITS, UNIT_ORDER, type UnitId, type Vote } from "./script";
 import { settings } from "./settings.svelte";
 import { units as unitCfg, anyLinked } from "./units.svelte";
 import { conns, refresh } from "./connections.svelte";
-import { round1, round2, type Round1 } from "./protocol";
+import { call, isAbort, partialField } from "./llm";
+import { priceFor } from "./pricing";
+import { activeCouncil, type Council } from "./councils.svelte";
+import { demoUnits, DEMO_RULES } from "./demo";
+import { newSessionId, saveTurn, getSession, type Session } from "./sessions.svelte";
 
-export type UnitState = "idle" | "thinking" | "voting" | Vote;
-export type Verdict = "approve" | "reject" | "deadlock";
+export type UnitState = "idle" | "thinking" | "voting" | "waiting" | Vote;
 
 export interface Resolution {
   headlineJp: string;
@@ -19,193 +22,314 @@ export interface Resolution {
   body: string;
 }
 
+export interface LiveUnit {
+  kind: RoundKind | null;
+  text: string; // streaming text of the current call
+  preview: string; // readable part of it (the answer while JSON streams in)
+  retry: string;
+  error: string;
+  calls: number;
+}
+
+const emptyLive = (): Record<UnitId, LiveUnit> => ({
+  melchior: { kind: null, text: "", preview: "", retry: "", error: "", calls: 0 },
+  balthasar: { kind: null, text: "", preview: "", retry: "", error: "", calls: 0 },
+  casper: { kind: null, text: "", preview: "", retry: "", error: "", calls: 0 },
+});
+
 let runId = 0;
+let ctl: AbortController | null = null;
 
 export const magi = $state({
   phase: "idle" as "idle" | "deliberating" | "resolved",
   mode: "DEMO" as "DEMO" | "LIVE",
-  step: "" as string,
+  stage: null as { kind: RoundKind; round: number; index: number; total: number } | null,
+  step: "",
   proposal: "",
   code: 239,
   startedAt: 0,
   endedAt: 0,
   units: { melchior: "idle", balthasar: "idle", casper: "idle" } as Record<UnitId, UnitState>,
-  results: {} as Partial<Record<UnitId, UnitResult>>,
+  live: emptyLive(),
+  /** Finished calls so far, in order (the full record arrives at the end). */
+  entries: [] as Entry[],
+  letters: {} as Partial<Record<UnitId, string>>,
+  models: {} as Partial<Record<UnitId, string>>,
+  record: null as DeliberationRecord | null,
   verdict: null as Verdict | null,
   resolution: null as Resolution | null,
-  tally: "" as string,
+  tally: "",
+  council: { id: "general", name: "GENERAL" },
+  /** Running totals while deliberating. */
+  tokens: 0,
+  cost: 0,
+  costKnown: true,
+  /** Current session (a thread of turns). */
+  sessionId: "",
+  history: [] as Turn[],
+  turn: 1,
+  saveError: "",
 });
 
-export function tally(votes: Vote[]): Verdict {
-  const yes = votes.filter((v) => v === "approve").length;
-  const no = votes.filter((v) => v === "reject").length;
-  if (yes >= 2) return "approve";
-  if (no >= 2) return "reject";
-  return "deadlock";
-}
+const STAGE_TXT: Record<RoundKind, string> = {
+  answer: "ANSWER",
+  critique: "CRITIQUE",
+  revise: "REVISE",
+  vote: "CROSS-VOTE",
+  synthesis: "SYNTHESIS",
+};
 
-function begin(proposal: string) {
+function begin(proposal: string, council: Council) {
   magi.proposal = proposal.trim();
   magi.code += 1 + Math.floor(Math.random() * 7);
   magi.phase = "deliberating";
   magi.verdict = null;
   magi.resolution = null;
-  magi.results = {};
+  magi.record = null;
   magi.tally = "";
+  magi.stage = null;
+  magi.step = "";
+  magi.tokens = 0;
+  magi.cost = 0;
+  magi.costKnown = true;
+  magi.saveError = "";
+  magi.live = emptyLive();
+  magi.entries = [];
+  magi.letters = {};
+  magi.council = { id: council.id, name: council.name };
   magi.startedAt = performance.now();
   magi.endedAt = 0;
   for (const u of UNIT_ORDER) magi.units[u] = "thinking";
 }
 
-function finish(id: number, verdict: Verdict, resolution: Resolution | null) {
+function liveUnits(council: Council): EngineUnit[] {
+  return UNIT_ORDER.map((id) => {
+    const cfg = unitCfg[id];
+    const c = conns.list.find((x) => x.id === cfg.connectionId);
+    const label = `${UNITS[id].name}-${UNITS[id].num}`;
+    if (!c) {
+      return {
+        id,
+        label,
+        persona: council.personas[id],
+        model: "NOT LINKED",
+        price: null,
+        call: async () => {
+          throw new Error("UNIT NOT LINKED TO AN AI (SEE 接続 CONNECTIONS)");
+        },
+      };
+    }
+    return {
+      id,
+      label,
+      persona: council.personas[id],
+      model: `${c.name} / ${cfg.model || "DEFAULT"}`,
+      price: c.api === "cli" ? { in: 0, out: 0 } : priceFor(c.provider, cfg.model, { in: cfg.priceIn, out: cfg.priceOut }),
+      call: async (req) => {
+        if (!cfg.model.trim() && c.api !== "cli") throw new Error("NO MODEL SELECTED FOR THIS UNIT (SEE 接続 CONNECTIONS)");
+        return call(
+          c,
+          cfg.model,
+          { system: req.system, messages: req.messages, json: req.json, maxTokens: req.maxTokens, signal: req.signal, onText: req.onText },
+          {
+            retries: Math.max(0, Math.min(5, settings.retries)),
+            timeoutMs: Math.max(20, settings.timeoutSec) * 1000,
+            onRetry: (a, w, e) => req.onRetry?.(a, w, e.message),
+          },
+        );
+      },
+    };
+  });
+}
+
+/** Units that answer or vote count as the "thinking" slab; the colours come at the end. */
+function slabFor(kind: RoundKind): UnitState {
+  return kind === "vote" ? "voting" : "thinking";
+}
+
+export async function submit(proposal: string, opts: { followUp?: boolean } = {}) {
+  const id = ++runId;
+  ctl?.abort();
+  ctl = new AbortController();
+  const council = activeCouncil();
+  if (!opts.followUp) {
+    magi.sessionId = newSessionId();
+    magi.history = [];
+    magi.turn = 1;
+  } else {
+    magi.turn = magi.history.length + 1;
+  }
+  begin(proposal, council);
+  if (!conns.loaded) await refresh().catch(() => {});
   if (id !== runId) return;
-  magi.verdict = verdict;
-  magi.resolution = resolution;
+
+  const live = anyLinked();
+  magi.mode = live ? "LIVE" : "DEMO";
+  const units = live ? liveUnits(council) : demoUnits(settings.scenario, council.personas);
+  const rules = live ? council.rules : DEMO_RULES;
+  magi.models = Object.fromEntries(units.map((u) => [u.id, u.model]));
+
+  const rec = await deliberate({
+    proposal: magi.proposal,
+    history: $state.snapshot(magi.history),
+    units,
+    rules,
+    signal: ctl.signal,
+    hooks: {
+      stage: (kind, round, index, total) => {
+        if (id !== runId) return;
+        magi.stage = { kind, round, index, total };
+        magi.step = `STAGE ${index}/${total} · ${STAGE_TXT[kind]}${kind === "critique" || kind === "revise" ? ` ${round}` : ""}`;
+      },
+      unit: (u, phase, kind, detail) => {
+        if (id !== runId) return;
+        const l = magi.live[u];
+        if (phase === "thinking") {
+          l.kind = kind;
+          l.text = "";
+          l.preview = "";
+          l.retry = "";
+          l.calls++;
+          magi.units[u] = slabFor(kind);
+        } else if (phase === "failed") {
+          l.error = detail ?? "FAILED";
+          magi.units[u] = kind === "answer" ? "none" : "waiting";
+        } else if (phase === "waiting" || phase === "done") {
+          if (magi.units[u] !== "none") magi.units[u] = "waiting";
+        }
+      },
+      text: (u, kind, text) => {
+        if (id !== runId) return;
+        const l = magi.live[u];
+        l.text = text;
+        l.preview =
+          kind === "synthesis"
+            ? text
+            : (partialField(text, "answer") ?? partialField(text, "reason") ?? (kind === "critique" ? "WRITING CRITIQUES…" : ""));
+      },
+      retry: (u, _k, attempt, waitMs, message) => {
+        if (id !== runId) return;
+        magi.live[u].retry = `RETRY ${attempt} IN ${Math.round(waitMs / 1000)} S · ${message.slice(0, 120)}`;
+      },
+      letters: (l) => {
+        if (id === runId) magi.letters = l;
+      },
+      entry: (e) => {
+        if (id !== runId) return;
+        magi.entries.push(e);
+        magi.tokens += e.usage.input + e.usage.output;
+        if (e.cost == null) magi.costKnown = false;
+        else magi.cost += e.cost;
+      },
+    },
+  }).catch((e) => {
+    if (isAbort(e)) return null;
+    throw e;
+  });
+  if (id !== runId || !rec) return;
+  finish(rec, council);
+}
+
+function finish(rec: DeliberationRecord, council: Council) {
+  const o = rec.outcome;
+  magi.record = rec;
+  magi.verdict = o.verdict;
+  magi.tally = o.tally;
+  for (const u of UNIT_ORDER) {
+    magi.units[u] = o.backers.includes(u) ? "approve" : rec.positions[u]?.answer ? (o.verdict === "approve" || o.verdict === "vetoed" ? "reject" : "none") : "none";
+  }
+  if (o.verdict === "approve") {
+    const unanimous = o.backers.length === 3;
+    magi.resolution = {
+      headlineJp: magi.mode === "DEMO" ? "承認" : unanimous ? "全会一致" : "多数決",
+      headline: magi.mode === "DEMO" ? "APPROVED" : unanimous ? "UNANIMOUS" : "MAJORITY",
+      body: o.final ?? "",
+    };
+    magi.history.push({ proposal: rec.proposal, answer: o.final ?? "" });
+  } else if (o.verdict === "cancelled") {
+    magi.resolution = { headlineJp: "中断", headline: "CANCELLED", body: "THE DELIBERATION WAS STOPPED. PARTIAL ANSWERS ARE KEPT IN THE UNITS." };
+  } else {
+    magi.resolution = null;
+  }
+  magi.stage = null;
+  magi.step = "";
   magi.endedAt = performance.now();
   magi.phase = "resolved";
-  magi.step = "";
+  // Save every turn, including deadlocks and cancels: the record is the product.
+  void saveTurn(magi.sessionId, {
+    at: Date.now(),
+    code: magi.code,
+    mode: magi.mode,
+    council: { id: council.id, name: council.name },
+    record: $state.snapshot(rec) as DeliberationRecord,
+  }).catch((e) => (magi.saveError = String((e as Error).message ?? e)));
 }
 
-export async function submit(proposal: string) {
-  const id = ++runId;
-  begin(proposal);
-  if (!conns.loaded) await refresh().catch(() => {});
-  if (anyLinked()) return live(id);
-  return demo(id);
-}
-
-// ---------- DEMO ----------
-async function demo(id: number) {
-  magi.mode = "DEMO";
-  magi.step = "ROUND 1 · ANSWER";
-  const sc = SCENARIOS[settings.scenario];
-  await Promise.all(
-    UNIT_ORDER.map(
-      (u) =>
-        new Promise<void>((res) =>
-          setTimeout(() => {
-            if (id !== runId) return res();
-            const s = sc.units[u];
-            magi.units[u] = s.vote;
-            magi.results[u] = { unit: u, ...s, model: "DEMO SCRIPT" };
-            res();
-          }, sc.units[u].thinkMs),
-        ),
-    ),
-  );
-  const v = tally(UNIT_ORDER.map((u) => sc.units[u].vote));
-  magi.tally = v === "approve" ? "2–1" : "";
-  finish(id, v, v === "deadlock" ? null : sc.resolution);
-}
-
-// ---------- LIVE ----------
-async function live(id: number) {
-  magi.mode = "LIVE";
-  magi.step = "ROUND 1 · ANSWER";
-  const t0 = performance.now();
-  const r1: Partial<Record<UnitId, Round1 & { ms: number }>> = {};
-  const errors: Partial<Record<UnitId, string>> = {};
-
-  const connFor = (u: UnitId) => conns.list.find((c) => c.id === unitCfg[u].connectionId);
-  const modelLabel = (u: UnitId) => {
-    const c = connFor(u);
-    return c ? `${c.name} / ${unitCfg[u].model || "DEFAULT"}` : "NOT LINKED";
-  };
-
-  await Promise.all(
-    UNIT_ORDER.map(async (u) => {
-      const c = connFor(u);
-      if (!c) {
-        errors[u] = "UNIT NOT LINKED TO AN AI";
-        magi.units[u] = "none";
-        return;
-      }
-      try {
-        const res = await round1(c, unitCfg[u].model, unitCfg[u].persona, magi.proposal);
-        if (id !== runId) return;
-        r1[u] = { ...res, ms: performance.now() - t0 };
-        magi.units[u] = res.answer ? "voting" : "none";
-        if (!res.answer) errors[u] = "DECLINED TO ANSWER";
-      } catch (e) {
-        if (id !== runId) return;
-        errors[u] = String((e as Error).message ?? e).slice(0, 300);
-        magi.units[u] = "none";
-      }
-    }),
-  );
-  if (id !== runId) return;
-
-  const answered = UNIT_ORDER.filter((u) => r1[u]?.answer);
-  const letters = ["A", "B", "C"];
-  const shuffled = [...answered].sort(() => Math.random() - 0.5);
-  const letterOf = Object.fromEntries(shuffled.map((u, i) => [u, letters[i]])) as Partial<Record<UnitId, string>>;
-  const candidates = shuffled.map((u, i) => ({ letter: letters[i], text: r1[u]!.answer! }));
-  const endorse: Partial<Record<UnitId, { letter: string | null; reason: string }>> = {};
-
-  if (answered.length >= 2) {
-    magi.step = "ROUND 2 · CROSS-VOTE";
-    await Promise.all(
-      answered.map(async (u) => {
-        try {
-          const v = await round2(connFor(u)!, unitCfg[u].model, unitCfg[u].persona, magi.proposal, candidates);
-          endorse[u] = { letter: v.endorse, reason: v.reason };
-        } catch (e) {
-          errors[u] = String((e as Error).message ?? e).slice(0, 300);
-          endorse[u] = { letter: null, reason: "" };
-        }
-      }),
-    );
-  }
-  if (id !== runId) return;
-
-  const counts: Record<string, number> = {};
-  for (const u of answered) {
-    const l = endorse[u]?.letter;
-    if (l) counts[l] = (counts[l] ?? 0) + 1;
-  }
-  const winner = Object.entries(counts).find(([, n]) => n >= 2)?.[0] ?? null;
-
-  for (const u of UNIT_ORDER) {
-    const a = r1[u];
-    const e = endorse[u];
-    const vote: Vote = !a?.answer || !e?.letter ? "none" : winner && e.letter === winner ? "approve" : "reject";
-    magi.units[u] = vote;
-    const log = [
-      ...(a?.reasoning ?? []).map((s) => `· ${s.toUpperCase()}`),
-      ...(a?.answer ? [`OWN ANSWER FILED AS [${letterOf[u]}]`] : []),
-      ...(e ? [`VOTE → ${e.letter ? `[${e.letter}]` : "NONE"}${e.reason ? ` · ${e.reason.toUpperCase()}` : ""}`] : []),
-      ...(errors[u] ? [`ERROR · ${errors[u]}`] : []),
-    ];
-    magi.results[u] = {
-      unit: u,
-      vote,
-      confidence: a?.confidence ?? 0,
-      log,
-      answer: a?.answer ?? "—",
-      thinkMs: performance.now() - t0,
-      model: modelLabel(u),
-      error: errors[u],
-    };
-  }
-
-  if (!winner) return finish(id, "deadlock", null);
-  const n = counts[winner];
-  magi.tally = n === 3 ? "3–0" : "2–1";
-  finish(id, "approve", {
-    headlineJp: n === 3 ? "全会一致" : "多数決",
-    headline: n === 3 ? "UNANIMOUS" : "MAJORITY",
-    body: candidates.find((c) => c.letter === winner)!.text,
-  });
+export function cancel() {
+  ctl?.abort();
 }
 
 export function reset() {
   runId++;
+  ctl?.abort();
   magi.phase = "idle";
   magi.verdict = null;
   magi.resolution = null;
-  magi.results = {};
+  magi.record = null;
+  magi.stage = null;
   magi.step = "";
+  magi.live = emptyLive();
+  magi.entries = [];
+  magi.letters = {};
+  magi.sessionId = "";
+  magi.history = [];
+  magi.turn = 1;
   for (const u of UNIT_ORDER) magi.units[u] = "idle";
+}
+
+/** Reopen an archived session in the deliberation screen, ready for a follow-up. */
+export async function resume(id: string): Promise<Session | null> {
+  const s = await getSession(id);
+  if (!s || !s.turns.length) return null;
+  runId++;
+  ctl?.abort();
+  const last = s.turns[s.turns.length - 1];
+  magi.sessionId = s.id;
+  magi.history = s.turns.slice(0, -1).filter((t) => t.record.outcome.final).map((t) => ({ proposal: t.record.proposal, answer: t.record.outcome.final! }));
+  magi.turn = s.turns.length;
+  magi.code = last.code;
+  magi.mode = last.mode;
+  magi.proposal = last.record.proposal;
+  magi.live = emptyLive();
+  magi.startedAt = 0;
+  magi.endedAt = last.record.ms;
+  magi.tokens = last.record.usage.input + last.record.usage.output;
+  magi.cost = last.record.cost ?? 0;
+  magi.costKnown = last.record.costKnown;
+  magi.phase = "resolved";
+  // show the stored record exactly as it ended; a resolved last turn joins the history
+  const council: Council = { ...activeCouncil(), id: last.council.id, name: last.council.name };
+  finishFromArchive(last.record, council);
+  return s;
+}
+
+function finishFromArchive(rec: DeliberationRecord, council: Council) {
+  const o = rec.outcome;
+  magi.record = rec;
+  magi.entries = rec.entries;
+  magi.letters = rec.letters;
+  magi.verdict = o.verdict;
+  magi.tally = o.tally;
+  magi.council = { id: council.id, name: council.name };
+  for (const u of UNIT_ORDER) {
+    magi.units[u] = o.backers.includes(u) ? "approve" : rec.positions[u]?.answer ? (o.verdict === "approve" || o.verdict === "vetoed" ? "reject" : "none") : "none";
+  }
+  if (o.verdict === "approve") {
+    magi.resolution = { headlineJp: o.backers.length === 3 ? "全会一致" : "多数決", headline: o.backers.length === 3 ? "UNANIMOUS" : "MAJORITY", body: o.final ?? "" };
+    magi.history.push({ proposal: rec.proposal, answer: o.final ?? "" });
+  } else magi.resolution = null;
+  magi.stage = null;
+  magi.step = "";
 }
 
 export const unitLabel = (u: UnitId) => `${UNITS[u].name}·${UNITS[u].num}`;

@@ -9,6 +9,8 @@ use std::time::Duration;
 use tokio::io::AsyncWriteExt;
 use tokio::process::Command;
 
+use crate::cancel;
+
 #[derive(Serialize)]
 pub struct CliInfo {
     id: &'static str,
@@ -65,7 +67,13 @@ pub struct CliResult {
 }
 
 #[tauri::command]
-pub async fn cli_run(id: String, prompt: String, model: Option<String>) -> Result<CliResult, String> {
+pub async fn cli_run(
+    id: String,
+    prompt: String,
+    model: Option<String>,
+    request_id: Option<String>,
+) -> Result<CliResult, String> {
+    let (cancelled, _guard) = cancel::register(request_id.as_deref().unwrap_or(""));
     let (_, bin, _) = CLIS.iter().find(|(i, _, _)| *i == id).ok_or("unknown CLI")?;
     let exe = locate(bin).ok_or_else(|| format!("{bin} not found on this computer"))?;
     let work = std::env::temp_dir().join(format!("magi-{}-{}", id, std::process::id()));
@@ -109,10 +117,13 @@ pub async fn cli_run(id: String, prompt: String, model: Option<String>) -> Resul
         stdin.write_all(prompt.as_bytes()).await.map_err(|e| e.to_string())?;
         drop(stdin);
     }
-    let out = tokio::time::timeout(Duration::from_secs(300), child.wait_with_output())
-        .await
-        .map_err(|_| format!("{bin} timed out after 5 minutes"))?
-        .map_err(|e| e.to_string())?;
+    // kill_on_drop: a cancel or timeout drops the child, which ends the process.
+    let out = tokio::select! {
+        r = tokio::time::timeout(Duration::from_secs(900), child.wait_with_output()) => r
+            .map_err(|_| format!("{bin} timed out after 15 minutes"))?
+            .map_err(|e| e.to_string())?,
+        _ = cancelled.notified() => return Err("CANCELLED".into()),
+    };
 
     let stdout = String::from_utf8_lossy(&out.stdout).to_string();
     let stderr = String::from_utf8_lossy(&out.stderr).chars().rev().take(2000).collect::<String>().chars().rev().collect();

@@ -1,64 +1,128 @@
-<!-- Deliberation (home): proposal console -> three units think -> one agreed answer. -->
+<!--
+  Deliberation (home): proposal console -> three units debate -> one agreed answer.
+  After a resolution the console becomes the resolution panel, with the minority report,
+  exports and a follow-up line that continues the same session.
+-->
 <script lang="ts">
   import TriCore from "../components/TriCore.svelte";
   import KanjiHead from "../components/KanjiHead.svelte";
   import Stamp from "../components/Stamp.svelte";
-  import TypeOn from "../components/TypeOn.svelte";
   import UnitDetail from "../components/UnitDetail.svelte";
   import Takeover from "../components/Takeover.svelte";
   import IterationClock from "../components/IterationClock.svelte";
+  import StageBar from "../components/StageBar.svelte";
+  import Markdown from "../components/Markdown.svelte";
   import { anyLinked } from "../lib/units.svelte";
   import { go } from "../lib/router.svelte";
-  import { magi, submit, reset } from "../lib/deliberation.svelte";
+  import { magi, submit, reset, cancel } from "../lib/deliberation.svelte";
   import { settings } from "../lib/settings.svelte";
+  import { activeCouncil, PROTOCOL_LABEL, RULE_LABEL } from "../lib/councils.svelte";
   import { UNITS, UNIT_ORDER, type UnitId } from "../lib/script";
+  import { turnMarkdown, recordJson } from "../lib/report";
+  import { saveText, stamp as fileStamp } from "../lib/files";
+  import { fmtTokens, fmtUsd } from "../lib/pricing";
 
   let draft = $state("");
+  let follow = $state("");
   let open = $state<UnitId | null>(null);
+  let dismissed = $state(false);
+  let toast = $state("");
   let input: HTMLTextAreaElement | undefined = $state();
+
+  const council = $derived(activeCouncil());
+  const live = $derived(magi.phase === "idle" ? anyLinked() : magi.mode === "LIVE");
+  const o = $derived(magi.record?.outcome);
 
   const stamp = $derived.by(() => {
     if (magi.phase === "deliberating") return { jp: "審議中", en: "DELIBERATING", tone: "red" as const, blink: true };
-    if (magi.verdict === "approve") return { jp: "承認", en: `APPROVED ${magi.tally}`, tone: "green" as const, blink: false };
-    if (magi.verdict === "reject") return { jp: "否決", en: "REJECTED", tone: "red" as const, blink: false };
+    if (magi.verdict === "approve") return { jp: "承認", en: `RESOLVED ${magi.tally}`, tone: "green" as const, blink: false };
+    if (magi.verdict === "vetoed") return { jp: "否決", en: "VETOED", tone: "red" as const, blink: false };
     if (magi.verdict === "deadlock") return { jp: "審議不能", en: "DEADLOCK", tone: "red" as const, blink: true };
+    if (magi.verdict === "cancelled") return { jp: "中断", en: "CANCELLED", tone: "amber" as const, blink: false };
     return { jp: "待機", en: "STANDBY", tone: "amber" as const, blink: false };
   });
 
-  const showDeadlock = $derived(magi.phase === "resolved" && magi.verdict === "deadlock");
+  const takeover = $derived(
+    magi.phase === "resolved" && !dismissed && (magi.verdict === "deadlock" || magi.verdict === "vetoed") ? magi.verdict : null,
+  );
+
+  function flash(t: string) {
+    toast = t;
+    setTimeout(() => (toast = ""), 1800);
+  }
 
   function send(e?: Event) {
     e?.preventDefault();
-    if (magi.phase === "deliberating") return;
+    if (magi.phase === "deliberating" || !draft.trim()) return;
     open = null;
+    dismissed = false;
     submit(draft);
+  }
+
+  function sendFollow(e?: Event) {
+    e?.preventDefault();
+    if (magi.phase === "deliberating" || !follow.trim()) return;
+    open = null;
+    dismissed = false;
+    draft = follow;
+    submit(follow, { followUp: true });
+    follow = "";
   }
 
   function again() {
     reset();
     draft = "";
+    dismissed = false;
     queueMicrotask(() => input?.focus());
   }
 
-  function onKey(e: KeyboardEvent) {
-    if (e.key === "Enter" && !e.shiftKey) send(e);
+  function onKey(e: KeyboardEvent, fn: (e?: Event) => void) {
+    if (e.key === "Enter" && !e.shiftKey && !e.isComposing) fn(e);
+  }
+
+  function onWindowKey(e: KeyboardEvent) {
+    if (e.key === "Escape" && magi.phase === "deliberating" && !open) cancel();
+  }
+
+  const meta = () => ({ at: Date.now(), code: magi.code, mode: magi.mode, council: magi.council });
+
+  async function copyAnswer() {
+    if (!o?.final) return;
+    await navigator.clipboard.writeText(o.final).then(() => flash("ANSWER COPIED"), () => flash("COPY FAILED"));
+  }
+  async function exportMd() {
+    if (!magi.record) return;
+    const r = await saveText(`magi-${magi.code}-${fileStamp()}.md`, turnMarkdown(magi.record, meta()), "text/markdown").catch((e) => flash(String(e)));
+    if (r) flash("REPORT SAVED");
+  }
+  async function exportJson() {
+    if (!magi.record) return;
+    const r = await saveText(`magi-${magi.code}-${fileStamp()}.json`, recordJson({ ...meta(), record: magi.record }), "application/json").catch((e) => flash(String(e)));
+    if (r) flash("RECORD SAVED");
   }
 
   const voteLabel = (u: UnitId) => {
     const s = magi.units[u];
-    return s === "approve" ? "承認" : s === "reject" ? "否決" : s === "none" ? "無回答" : s === "voting" ? "投票中" : s === "thinking" ? "審議中" : "待機";
+    return s === "approve" ? "承認" : s === "reject" ? "否決" : s === "none" ? "無回答" : s === "voting" ? "投票中" : s === "waiting" ? "完了" : s === "thinking" ? "審議中" : "待機";
   };
+  const unitName = (u: UnitId) => `${UNITS[u].name}·${UNITS[u].num}`;
 </script>
 
-<div class="delib">
+<svelte:window onkeydown={onWindowKey} />
+
+<div class="delib" class:resolved={magi.phase === "resolved"} class:busy={magi.phase === "deliberating"}>
   <div class="head-l">
     <KanjiHead jp="提訴" en="PROPOSAL" size={38} />
     <div class="meta mono">
-      <div>CODE : {magi.code}</div>
-      <div>FILE : MAGI_SYS</div>
-      <div>EXTENTION : 4088</div>
-      <div>EX_MODE : {magi.phase === "idle" ? (anyLinked() ? "LIVE" : "DEMO") : magi.mode}</div>
-      <div>PRIORITY : AAA</div>
+      <div>CODE : {magi.code}{magi.turn > 1 ? ` · TURN ${magi.turn}` : ""}</div>
+      <div>
+        COUNCIL :
+        <button class="chip" onclick={() => go("councils")} disabled={magi.phase === "deliberating"} title="Choose the council">
+          {magi.phase === "idle" ? council.name : magi.council.name} ▸
+        </button>
+      </div>
+      <div>PROTOCOL : {live ? `${PROTOCOL_LABEL[council.rules.protocol]} · ${RULE_LABEL[council.rules.rule]}` : "QUICK · SCRIPTED"}</div>
+      <div>EX_MODE : {live ? "LIVE" : "DEMO"}</div>
     </div>
   </div>
 
@@ -85,19 +149,79 @@
   {#if settings.clock}<div class="clock-stack"><IterationClock /></div>{/if}
 
   <div class="console">
-    {#if magi.phase === "resolved" && magi.resolution}
+    {#if magi.phase === "deliberating"}
+      <StageBar />
+      <div class="echo mono" title={magi.proposal}>&gt; {magi.proposal}</div>
+      <div class="pfoot mono">
+        <span>SELECT A UNIT TO WATCH IT THINK</span>
+        <span>ESC TO CANCEL</span>
+      </div>
+    {:else if magi.phase === "resolved" && magi.record && o}
       <div class="verdict {magi.verdict}">
         <div class="vhead">
-          <span class="vjp">{magi.resolution.headlineJp}</span>
-          <span class="vword display">{magi.resolution.headline}</span>
+          {#if magi.resolution}
+            <span class="vjp">{magi.resolution.headlineJp}</span>
+            <span class="vword display">{magi.resolution.headline}</span>
+          {:else if magi.verdict === "vetoed"}
+            <span class="vjp">否決</span><span class="vword display">VETOED</span>
+          {:else}
+            <span class="vjp">審議不能</span><span class="vword display">DEADLOCK</span>
+          {/if}
+          <span class="vmeta mono">
+            {#if o.tally}<b>{o.tally}</b>{/if}
+            <span>{o.note}</span>
+            <span>{fmtTokens(magi.record.usage.input + magi.record.usage.output)} TOK · {magi.mode === "DEMO" ? "$0" : magi.record.costKnown ? fmtUsd(magi.record.cost) : "COST N/A"}</span>
+          </span>
         </div>
-        <div class="vbody">
-          <TypeOn lines={magi.resolution.body.split("\n")} msPerChar={magi.mode === "LIVE" ? 5 : 18} />
+        <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+        <div class="vbody" tabindex="0" role="region" aria-label="Resolution">
+          <div class="q mono" title={magi.proposal}>&gt; {magi.proposal}</div>
+          {#if o.final}
+            <Markdown text={o.final} />
+          {:else if magi.verdict === "cancelled"}
+            <p class="mono dim">{magi.resolution?.body}</p>
+          {:else}
+            <ul class="why mono">
+              {#each o.minority as d (d.unit)}
+                <li><b>{unitName(d.unit)}</b> {d.reason}</li>
+              {/each}
+            </ul>
+          {/if}
+          {#if o.verdict === "approve" && o.minority.length}
+            <div class="minority">
+              <div class="mh ui"><span class="jp">少数意見</span> MINORITY REPORT</div>
+              {#each o.minority as d (d.unit)}
+                <button class="mrow" onclick={() => (open = d.unit)}>
+                  <b class="mono">{unitName(d.unit)}</b>
+                  <span>{d.reason}</span>
+                </button>
+              {/each}
+            </div>
+          {/if}
         </div>
-        <div class="vfoot ui">
-          <span>SELECT A UNIT TO VIEW ITS OWN ANSWER</span>
-          <button class="btn" onclick={again}>新規提訴 · NEW PROPOSAL</button>
+        <div class="vfoot">
+          <div class="acts">
+            {#if o.final}<button class="mini" onclick={copyAnswer}>COPY</button>{/if}
+            <button class="mini" onclick={exportMd}>EXPORT .MD</button>
+            <button class="mini" onclick={exportJson}>.JSON</button>
+            <button class="mini" onclick={() => go("archive")}>記録 ARCHIVE</button>
+            {#if toast}<span class="toast mono" role="status">{toast}</span>{:else if magi.saveError}<span class="toast err mono">NOT SAVED: {magi.saveError}</span>{/if}
+          </div>
+          <button class="btn" onclick={again}>新規提訴 · NEW</button>
         </div>
+        <form class="follow" onsubmit={sendFollow}>
+          <span class="prompt mono">&gt;&gt;</span>
+          <textarea
+            bind:value={follow}
+            onkeydown={(e) => onKey(e, sendFollow)}
+            rows="1"
+            maxlength="20000"
+            spellcheck="false"
+            aria-label="Follow-up question"
+            placeholder="FOLLOW-UP · THE COUNCIL REMEMBERS THIS SESSION…"
+          ></textarea>
+          <button class="btn mini-btn" type="submit" disabled={!follow.trim()}><span class="jp">続行</span></button>
+        </form>
       </div>
     {:else}
       <form class="prop" onsubmit={send}>
@@ -111,22 +235,19 @@
             id="proposal"
             bind:this={input}
             bind:value={draft}
-            onkeydown={onKey}
+            onkeydown={(e) => onKey(e, send)}
             rows="2"
-            maxlength="4000"
+            maxlength="20000"
             spellcheck="false"
-            placeholder="TYPE ANYTHING…"
-            disabled={magi.phase === "deliberating"}
+            placeholder="ASK ANYTHING. PASTE CODE, A DRAFT OR A DECISION…"
           ></textarea>
-          <button class="btn submit" type="submit" disabled={magi.phase === "deliberating"}>
+          <button class="btn submit" type="submit" disabled={!draft.trim()}>
             <span class="jp">提出</span><span class="ui">SUBMIT</span>
           </button>
         </div>
         <div class="pfoot mono">
-          <span>{draft.length.toString().padStart(4, "0")}/4000</span>
-          {#if magi.phase === "deliberating"}
-            <span class="stepl">{magi.step}</span>
-          {:else if !anyLinked()}
+          <span>{draft.length.toString().padStart(5, "0")}/20000</span>
+          {#if !anyLinked()}
             <button type="button" class="link" onclick={() => go("connections")}>DEMO MODE · LINK YOUR AI IN 接続 CONNECTIONS →</button>
           {:else}
             <span class="stepl">LIVE · ENTER TO SUBMIT · SHIFT+ENTER FOR NEW LINE</span>
@@ -137,17 +258,20 @@
   </div>
 
   {#if open}
-    <UnitDetail unit={open} result={magi.results[open]} proposal={magi.proposal} onclose={() => (open = null)} />
+    <UnitDetail unit={open} onclose={() => (open = null)} />
   {/if}
 
-  {#if showDeadlock}
+  {#if takeover && o}
     <Takeover
-      variant="deadlock"
-      detail={UNIT_ORDER.map(
-        (u) =>
-          `${UNITS[u].name}·${UNITS[u].num} ....... ${magi.units[u] === "none" ? (magi.results[u] && magi.results[u]?.answer !== "—" ? "ANSWERED · NO QUORUM" : "NO ANSWER") : magi.units[u] === "approve" ? "ENDORSED" : "SPLIT VOTE"}${magi.results[u]?.error ? ` · ${magi.results[u]?.error}` : ""}`,
-      )}
-      onclose={again}
+      variant={takeover === "vetoed" ? "refused" : "deadlock"}
+      sub={takeover === "vetoed" ? "A UNIT VETOED EVERY ANSWER" : o.note}
+      detail={takeover === "vetoed"
+        ? o.veto.map((v) => `${unitName(v.unit)} ....... VETO · ${v.reason.toUpperCase()}`)
+        : UNIT_ORDER.map((u) => {
+            const d = o.minority.find((m) => m.unit === u);
+            return `${unitName(u)} ....... ${d ? d.reason.toUpperCase() : "ENDORSED"}`;
+          })}
+      onclose={() => (dismissed = true)}
     />
   {/if}
 </div>
@@ -256,7 +380,6 @@
     font-family: var(--font-mono);
     font-size: 16px;
     padding: 6px 10px;
-    text-transform: uppercase;
     caret-color: var(--amber-hot);
     text-shadow: var(--glow-amber);
     border-radius: 0;
@@ -383,6 +506,197 @@
     font-size: 13px;
   }
 
+  /* --- council chip, live echo, resolution panel --- */
+  .chip {
+    background: none;
+    border: 1px solid var(--amber-dim);
+    color: var(--amber-hot);
+    font: inherit;
+    padding: 0 6px;
+    text-transform: uppercase;
+  }
+  .chip:hover:not(:disabled),
+  .chip:focus-visible {
+    background: var(--amber);
+    color: #000;
+  }
+  .echo {
+    margin-top: 8px;
+    font-size: 13px;
+    color: var(--amber-hot);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    text-transform: uppercase;
+  }
+  .delib.resolved {
+    grid-template-rows: auto minmax(0, 0.5fr) auto minmax(0, 1.5fr);
+  }
+  .delib.resolved .core {
+    margin-top: -40px;
+  }
+  .delib.resolved .core :global(svg) {
+    max-width: 420px;
+  }
+  .delib.resolved .console {
+    min-height: 0;
+    display: flex;
+  }
+  .delib.resolved .verdict {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .delib.resolved .vbody {
+    flex: 1;
+    max-height: none;
+  }
+  .vmeta {
+    margin-left: auto;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    font-size: 11px;
+    color: var(--amber-dim);
+    text-align: right;
+    line-height: 1.35;
+  }
+  .vmeta b {
+    font-size: 18px;
+    color: var(--magi-green);
+  }
+  .deadlock .vjp,
+  .vetoed .vjp {
+    background: var(--alert);
+  }
+  .deadlock .vword,
+  .vetoed .vword {
+    color: var(--alert);
+    text-shadow: var(--glow-red);
+  }
+  .cancelled .vjp {
+    background: var(--amber);
+  }
+  .cancelled .vword {
+    color: var(--amber);
+    text-shadow: var(--glow-amber);
+  }
+  .vbody:focus-visible {
+    outline: 1px solid var(--amber-dim);
+  }
+  .q {
+    font-size: 12px;
+    color: var(--amber-dim);
+    margin-bottom: 6px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .follow textarea::placeholder {
+    font-family: var(--font-mono);
+    text-shadow: none;
+  }
+  .why {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    font-size: 12px;
+    color: var(--amber-hot);
+  }
+  .why li {
+    margin-bottom: 4px;
+  }
+  .why b {
+    color: var(--alert);
+    margin-right: 8px;
+  }
+  .dim {
+    color: var(--amber-dim);
+  }
+  .minority {
+    margin-top: 10px;
+    border-top: 1px dashed var(--amber-deep);
+    padding-top: 6px;
+  }
+  .mh {
+    font-size: 11px;
+    letter-spacing: 0.12em;
+    color: var(--alert);
+    margin-bottom: 4px;
+  }
+  .mh .jp {
+    font-family: var(--font-jp-display);
+    font-weight: 800;
+    font-size: 14px;
+    margin-right: 6px;
+  }
+  .mrow {
+    display: flex;
+    gap: 10px;
+    width: 100%;
+    text-align: left;
+    background: none;
+    border: none;
+    padding: 2px 0;
+    font: 12px/1.45 var(--font-mono);
+    color: var(--amber-hot);
+  }
+  .mrow b {
+    color: var(--alert);
+    white-space: nowrap;
+  }
+  .mrow:hover span,
+  .mrow:focus-visible span {
+    text-decoration: underline;
+  }
+  .acts {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .mini {
+    background: #000;
+    border: 1px solid var(--amber-dim);
+    color: var(--amber);
+    font: 11px var(--font-mono);
+    padding: 3px 8px;
+  }
+  .mini:hover,
+  .mini:focus-visible {
+    background: var(--amber);
+    color: #000;
+  }
+  .toast {
+    font-size: 11px;
+    color: var(--magi-green);
+  }
+  .toast.err {
+    color: var(--alert);
+  }
+  .follow {
+    display: flex;
+    align-items: stretch;
+    gap: 8px;
+    margin-top: 8px;
+  }
+  .follow textarea {
+    font-size: 14px;
+    padding: 4px 8px;
+  }
+  .follow .prompt {
+    font-size: 16px;
+    line-height: 1.8;
+  }
+  .mini-btn {
+    padding: 2px 12px;
+  }
+  .mini-btn .jp {
+    font-family: var(--font-jp-display);
+    font-size: 18px;
+  }
+
   /* --- stacked phone layout --- */
   :global(.layout-stack) .delib {
     grid-template-columns: 1fr auto;
@@ -409,6 +723,18 @@
   }
   :global(.layout-stack) .vbody {
     max-height: none;
+  }
+  :global(.layout-stack) .delib.resolved {
+    grid-template-rows: auto auto auto auto;
+  }
+  :global(.layout-stack) .delib.resolved .core :global(svg) {
+    max-width: 100%;
+  }
+  :global(.layout-stack) .vmeta {
+    margin-left: 0;
+    align-items: flex-start;
+    text-align: left;
+    width: 100%;
   }
   :global(.layout-stack) .clockwrap {
     display: none;

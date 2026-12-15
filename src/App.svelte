@@ -10,6 +10,15 @@
   import Status from "./screens/Status.svelte";
   import Connections from "./screens/Connections.svelte";
   import AlertTest from "./screens/AlertTest.svelte";
+  import Archive from "./screens/Archive.svelte";
+  import Councils from "./screens/Councils.svelte";
+  import SettingsPanel from "./components/SettingsPanel.svelte";
+  import { loadCouncils } from "./lib/councils.svelte";
+  import { loadArchive } from "./lib/sessions.svelte";
+
+  loadCouncils().catch(() => {});
+  loadArchive().catch(() => {});
+  let settingsOpen = $state(false);
   import { router, go, SCREENS } from "./lib/router.svelte";
   import { settings, persistSettings } from "./lib/settings.svelte";
   import { isDesktop } from "./lib/platform";
@@ -29,6 +38,7 @@
 
   $effect(() => {
     document.documentElement.classList.toggle("calm", settings.calm);
+    document.documentElement.classList.toggle("readable", settings.readable);
     document.documentElement.classList.toggle("desktop", isDesktop);
     persistSettings();
   });
@@ -46,7 +56,7 @@
     {#if router.screen !== "boot"}
       <nav class="strip" aria-label="Screens">
         <span class="brand display">MAGI</span>
-        {#each SCREENS as s (s.id)}
+        {#each SCREENS.filter((x) => !x.hidden) as s (s.id)}
           <button class="tab" class:on={router.screen === s.id} aria-current={router.screen === s.id} onclick={() => go(s.id)}>
             <span class="jp">{s.jp}</span><span class="ui">{s.en}</span>
           </button>
@@ -64,19 +74,8 @@
             {upd.phase === "available" ? `UPDATE v${upd.version} ▲` : `v${upd.current}`}
           </button>
         {/if}
-        <button class="tog ui" class:on={settings.clock} aria-pressed={settings.clock} onclick={() => (settings.clock = !settings.clock)}>
-          ITERATION TIME : {settings.clock ? "ON" : "OFF"}
-        </button>
-        <button
-          class="tog ui"
-          class:on={settings.scenario === "deadlock"}
-          title="Scripted demo scenario, used while no unit is linked to an AI"
-          onclick={() => (settings.scenario = settings.scenario === "nominal" ? "deadlock" : "nominal")}
-        >
-          DEMO : {settings.scenario === "nominal" ? "NOMINAL" : "DEADLOCK"}
-        </button>
-        <button class="tog ui" class:on={settings.calm} aria-pressed={settings.calm} onclick={() => (settings.calm = !settings.calm)}>
-          CALM : {settings.calm ? "ON" : "OFF"}
+        <button class="tog ui" class:on={settingsOpen} aria-haspopup="dialog" onclick={() => (settingsOpen = !settingsOpen)}>
+          <span class="jp">設定</span> SETTINGS
         </button>
       </nav>
     {/if}
@@ -90,12 +89,17 @@
         <Status />
       {:else if router.screen === "connections"}
         <Connections />
+      {:else if router.screen === "archive"}
+        <Archive />
+      {:else if router.screen === "councils"}
+        <Councils />
       {:else}
         <AlertTest />
       {/if}
     </main>
 
     {#if upd.open}<UpdatePanel />{/if}
+    {#if settingsOpen}<SettingsPanel onclose={() => (settingsOpen = false)} />{/if}
 
     <CrtOverlay />
   </div>
@@ -188,6 +192,10 @@
     font-size: 11px;
     padding: 2px 8px;
     margin-bottom: 4px;
+  }
+  .tog .jp {
+    font: 800 13px var(--font-jp-display);
+    margin-right: 2px;
   }
   .tog.on {
     border-color: var(--amber);

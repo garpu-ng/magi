@@ -4,7 +4,11 @@ import type { UnitId } from "./script";
 export interface UnitConfig {
   connectionId: string; // "" = not linked
   model: string;
+  /** Legacy (v0.3): personas now live in councils. Kept so old settings still load. */
   persona: string;
+  /** Optional price override, US dollars per million tokens, for providers MAGI has no price for. */
+  priceIn: number | null;
+  priceOut: number | null;
 }
 
 export const DEFAULT_PERSONAS: Record<UnitId, string> = {
@@ -17,7 +21,7 @@ export const DEFAULT_PERSONAS: Record<UnitId, string> = {
 };
 
 function load(): Record<UnitId, UnitConfig> {
-  const base = (u: UnitId): UnitConfig => ({ connectionId: "", model: "", persona: DEFAULT_PERSONAS[u] });
+  const base = (u: UnitId): UnitConfig => ({ connectionId: "", model: "", persona: DEFAULT_PERSONAS[u], priceIn: null, priceOut: null });
   let saved: Partial<Record<UnitId, Partial<UnitConfig>>> = {};
   try {
     saved = JSON.parse(localStorage.getItem("magi.units") ?? "{}") ?? {};

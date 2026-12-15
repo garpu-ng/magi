@@ -30,3 +30,5 @@ src-tauri/gen/schemas
 # never commit signing keys
 *.key
 *.key.pub.bak
+test-results/
+playwright-report/

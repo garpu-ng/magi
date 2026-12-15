@@ -17,6 +17,11 @@ export const settings = $state({
   calm: load("magi.calm", prefersReduced),
   scenario: load<ScenarioId>("magi.scenario", "nominal"),
   clock: load("magi.clock", true),
+  /** Per-call limit before a unit counts as failed (and is retried). */
+  timeoutSec: load("magi.timeoutSec", 180),
+  retries: load("magi.retries", 2),
+  /** Readable mode: larger, calmer type for long reading; no glow. */
+  readable: load("magi.readable", false),
 });
 
 export function persistSettings() {
@@ -24,6 +29,9 @@ export function persistSettings() {
     localStorage.setItem("magi.calm", JSON.stringify(settings.calm));
     localStorage.setItem("magi.scenario", JSON.stringify(settings.scenario));
     localStorage.setItem("magi.clock", JSON.stringify(settings.clock));
+    localStorage.setItem("magi.timeoutSec", JSON.stringify(settings.timeoutSec));
+    localStorage.setItem("magi.retries", JSON.stringify(settings.retries));
+    localStorage.setItem("magi.readable", JSON.stringify(settings.readable));
   } catch {
     /* storage may be unavailable (private mode); ignore */
   }

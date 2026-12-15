@@ -128,3 +128,13 @@ button {
   clip: rect(0 0 0 0);
   white-space: nowrap;
 }
+
+/* Readable mode: answers in a plain, larger face without glow, for long reading sessions. */
+.readable {
+  --font-read: "Archivo Variable", "Archivo", system-ui, sans-serif;
+  --read-size: 16px;
+}
+.readable .md {
+  text-shadow: none !important;
+  letter-spacing: 0.01em;
+}

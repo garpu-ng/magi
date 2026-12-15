@@ -9,7 +9,8 @@
     variant,
     detail = [],
     onclose,
-  }: { variant: TakeoverVariant; detail?: string[]; onclose?: () => void } = $props();
+    sub,
+  }: { variant: TakeoverVariant; detail?: string[]; onclose?: () => void; sub?: string } = $props();
 
   const COPY: Record<TakeoverVariant, { jp: string; word: string; sub: string }> = {
     alert: { jp: "警報", word: "ALERT", sub: "SYSTEM ANOMALY DETECTED" },
@@ -17,7 +18,7 @@
     refused: { jp: "拒否", word: "REFUSED", sub: "COMMAND REJECTED BY MAGI" },
     deadlock: { jp: "審議不能", word: "DEADLOCK", sub: "NO MAJORITY · TWO OR MORE UNITS RETURNED NO ANSWER" },
   };
-  const c = $derived(COPY[variant]);
+  const c = $derived({ ...COPY[variant], ...(sub ? { sub } : {}) });
 </script>
 
 <div class="takeover {variant}" role="alertdialog" aria-label="{c.word}: {c.sub}">

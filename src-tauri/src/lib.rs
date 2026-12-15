@@ -8,9 +8,12 @@
 //! - running AI command-line tools the user has installed and signed in to themselves
 //!   (Codex CLI, Claude Code, Gemini CLI), so existing subscriptions can be used.
 
+mod cancel;
 mod cli;
 mod connections;
+mod files;
 mod http;
+mod store;
 
 use serde::Serialize;
 
@@ -34,6 +37,7 @@ fn host_info() -> HostInfo {
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
         .invoke_handler(tauri::generate_handler![
@@ -42,6 +46,14 @@ pub fn run() {
             connections::connection_save,
             connections::connection_delete,
             http::llm_http,
+            http::llm_stream,
+            cancel::llm_cancel,
+            store::store_get,
+            store::store_set,
+            store::store_delete,
+            store::store_path,
+            files::save_text_file,
+            files::open_text_file,
             cli::cli_detect,
             cli::cli_run,
         ])

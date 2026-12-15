@@ -6,8 +6,10 @@
   import KanjiHead from "../components/KanjiHead.svelte";
   import { PRESETS, presetById, type ProviderPreset } from "../lib/providers";
   import { conns, refresh, saveConnection, deleteConnection, type Connection } from "../lib/connections.svelte";
-  import { units, persistUnits, DEFAULT_PERSONAS } from "../lib/units.svelte";
-  import { listModels, chat } from "../lib/llm";
+  import { units, persistUnits } from "../lib/units.svelte";
+  import { listModels, ping } from "../lib/llm";
+  import { priceFor } from "../lib/pricing";
+  import { go } from "../lib/router.svelte";
   import { UNITS, UNIT_ORDER, type UnitId } from "../lib/script";
   import { isDesktop, openExternal } from "../lib/platform";
 
@@ -114,7 +116,7 @@
     unitTest[u] = "TESTING…";
     const t = performance.now();
     try {
-      const r = await chat(c, units[u].model, "Reply with the single word OK.", "Status check. Reply OK.", false);
+      const r = await ping(c, units[u].model);
       unitTest[u] = `${((performance.now() - t) / 1000).toFixed(1)}S · "${r.trim().slice(0, 40).toUpperCase()}"`;
     } catch (e) {
       unitTest[u] = `FAILED · ${String((e as Error).message ?? e).toUpperCase().slice(0, 160)}`;
@@ -130,7 +132,15 @@
   }
 
   const NUM_ORDER: UnitId[] = ["melchior", "balthasar", "casper"];
-  let personaOpen = $state<UnitId | null>(null);
+  let priceOpen = $state<UnitId | null>(null);
+  const builtInPrice = (u: UnitId) => {
+    const c = conns.list.find((x) => x.id === units[u].connectionId);
+    if (!c) return null;
+    if (c.api === "cli") return "PAID BY YOUR PLAN";
+    const p = priceFor(c.provider, units[u].model);
+    return p ? `$${p.in} IN / $${p.out} OUT PER M TOKENS` : null;
+  };
+  const num = (v: string) => (v.trim() === "" ? null : Number.isFinite(Number(v)) && Number(v) >= 0 ? Number(v) : null);
 
   const connName = (id: string) => conns.list.find((c) => c.id === id)?.name ?? "";
   const presetOf = (c: Connection): ProviderPreset => presetById(c.provider);
@@ -217,7 +227,10 @@
 
   <section class="assign">
     <KanjiHead jp="配属" en="UNIT ASSIGNMENT" size={30} />
-    <p class="hint mono">GIVE EACH UNIT ITS OWN MODEL FOR REAL DISAGREEMENT, OR ONE MODEL FOR ALL THREE. UNITS WITHOUT A LINK STAY SILENT.</p>
+    <p class="hint mono">
+      GIVE EACH UNIT ITS OWN MODEL FOR REAL DISAGREEMENT, OR ONE MODEL FOR ALL THREE. UNITS WITHOUT A LINK STAY SILENT.
+      PERSONAS AND VOTING RULES LIVE IN <button class="inl" onclick={() => go("councils")}>評議会 COUNCILS →</button>
+    </p>
     {#each NUM_ORDER as u (u)}
       {@const cfg = units[u]}
       {@const c = conns.list.find((x) => x.id === cfg.connectionId)}
@@ -255,13 +268,17 @@
         </div>
         <div class="uactions">
           <button class="mini ui" disabled={!c} onclick={() => testUnit(u)}>TEST UNIT</button>
-          <button class="mini ui" onclick={() => (personaOpen = personaOpen === u ? null : u)}>PERSONA {personaOpen === u ? "▲" : "▼"}</button>
+          <button class="mini ui" onclick={() => (priceOpen = priceOpen === u ? null : u)}>PRICE {priceOpen === u ? "▲" : "▼"}</button>
           {#if u === NUM_ORDER[0]}<button class="mini ui" disabled={!c} onclick={() => applyToAll(u)}>COPY TO ALL UNITS</button>{/if}
           {#if unitTest[u]}<span class="ts mono" class:fail={unitTest[u].startsWith("FAILED")}>{unitTest[u]}</span>{/if}
         </div>
-        {#if personaOpen === u}
-          <textarea class="persona-edit mono" rows="4" bind:value={cfg.persona} onchange={persistUnits}></textarea>
-          <button class="mini ui" onclick={() => ((cfg.persona = DEFAULT_PERSONAS[u]), persistUnits())}>RESET PERSONA</button>
+        {#if priceOpen === u}
+          <div class="price mono">
+            <span>BUILT IN: {builtInPrice(u) ?? "UNKNOWN FOR THIS PROVIDER"}</span>
+            <label>$/M IN <input inputmode="decimal" value={cfg.priceIn ?? ""} onchange={(e) => ((cfg.priceIn = num(e.currentTarget.value)), persistUnits())} /></label>
+            <label>$/M OUT <input inputmode="decimal" value={cfg.priceOut ?? ""} onchange={(e) => ((cfg.priceOut = num(e.currentTarget.value)), persistUnits())} /></label>
+            <span class="dim">SET BOTH TO OVERRIDE. USED ONLY FOR THE COST ESTIMATE AND BUDGET CAP.</span>
+          </div>
         {/if}
       </div>
     {/each}
@@ -382,8 +399,7 @@
     letter-spacing: 0.1em;
   }
   input,
-  select,
-  textarea {
+  select {
     background: #000;
     border: 1px solid var(--amber-dim);
     color: var(--amber-hot);
@@ -394,8 +410,7 @@
     min-width: 0;
   }
   input:focus,
-  select:focus,
-  textarea:focus {
+  select:focus {
     outline: 1px solid var(--amber-hot);
   }
   input.ro {
@@ -500,10 +515,34 @@
     grid-template-columns: 1fr 1.3fr;
     gap: 6px;
   }
-  .persona-edit {
-    width: 100%;
-    resize: vertical;
+  .price {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    align-items: center;
     font-size: 11px;
+    color: var(--amber);
+    margin-top: 6px;
+  }
+  .price input {
+    width: 64px;
+    background: var(--abyss);
+    border: 1px solid var(--amber-dim);
+    color: var(--amber-hot);
+    font: inherit;
+    padding: 1px 4px;
+  }
+  .price .dim {
+    color: var(--amber-dim);
+    flex-basis: 100%;
+  }
+  .inl {
+    background: none;
+    border: none;
+    padding: 0;
+    color: var(--amber-hot);
+    font: inherit;
+    text-decoration: underline;
   }
   :global(.layout-stack) .conn {
     grid-template-columns: 1fr;

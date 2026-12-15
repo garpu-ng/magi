@@ -147,8 +147,14 @@
   .voting .fill {
     fill: url(#hatch-green);
   }
+  /* waiting: finished its part of the current stage; steady, no blink */
+  .waiting .fill {
+    fill: url(#hatch);
+    fill-opacity: 0.4;
+  }
   .thinking .label,
-  .voting .label {
+  .voting .label,
+  .waiting .label {
     fill: var(--amber-hot);
   }
   @keyframes think {

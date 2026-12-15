@@ -117,7 +117,91 @@ export async function connHttp(
   return { status: r.status, body: await r.text() };
 }
 
-export async function cliRun(id: string, prompt: string, model?: string) {
+let reqSeq = 0;
+const newRequestId = () => `r${Date.now().toString(36)}-${(++reqSeq).toString(36)}`;
+
+export interface StreamHandlers {
+  onStatus: (status: number, retryAfter: number | null) => void;
+  onData: (text: string) => void;
+}
+
+/**
+ * POST to a connection's API and stream the raw response body back piece by piece.
+ * Desktop: through Rust over a channel (the key stays in Rust). Browser: fetch.
+ * Aborting the signal stops the transfer on both.
+ */
+export async function connStream(
+  c: Connection,
+  path: string,
+  body: unknown,
+  headers: Record<string, string>,
+  h: StreamHandlers,
+  signal?: AbortSignal,
+): Promise<void> {
+  if (signal?.aborted) throw new DOMException("CANCELLED", "AbortError");
+  if (isDesktop) {
+    const core = await import("@tauri-apps/api/core");
+    const requestId = newRequestId();
+    const ch = new core.Channel<{ event: "status"; status: number; retryAfter: number | null } | { event: "data"; text: string }>();
+    ch.onmessage = (m) => {
+      if (m.event === "status") h.onStatus(m.status, m.retryAfter ?? null);
+      else h.onData(m.text);
+    };
+    const onAbort = () => void core.invoke("llm_cancel", { requestId }).catch(() => {});
+    signal?.addEventListener("abort", onAbort, { once: true });
+    try {
+      await core.invoke("llm_stream", { connectionId: c.id, requestId, path, body, headers, onEvent: ch });
+    } catch (e) {
+      if (signal?.aborted) throw new DOMException("CANCELLED", "AbortError");
+      throw e instanceof Error ? e : new Error(String(e));
+    } finally {
+      signal?.removeEventListener("abort", onAbort);
+    }
+    return;
+  }
+  const key = lsGet<Record<string, string>>(LS_KEYS, {})[c.id];
+  const hd: Record<string, string> = { ...c.headers, ...headers, "content-type": "application/json" };
+  if (key) {
+    if (c.auth === "bearer") hd["authorization"] = `Bearer ${key}`;
+    else if (c.auth === "x-api-key") hd["x-api-key"] = key;
+    else if (c.auth === "x-goog-api-key") hd["x-goog-api-key"] = key;
+  }
+  if (c.api === "anthropic") hd["anthropic-dangerous-direct-browser-access"] = "true";
+  let r: Response;
+  try {
+    r = await fetch(c.baseUrl.replace(/\/+$/, "") + path, { method: "POST", headers: hd, body: JSON.stringify(body), signal });
+  } catch (e) {
+    if (signal?.aborted) throw new DOMException("CANCELLED", "AbortError");
+    throw new Error(`network error: ${(e as Error).message}`);
+  }
+  const ra = Number(r.headers.get("retry-after"));
+  h.onStatus(r.status, Number.isFinite(ra) && ra > 0 ? ra : null);
+  if (!r.body) {
+    h.onData(await r.text());
+    return;
+  }
+  const reader = r.body.getReader();
+  const dec = new TextDecoder();
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    h.onData(dec.decode(value, { stream: true }));
+  }
+  const tail = dec.decode();
+  if (tail) h.onData(tail);
+}
+
+export async function cliRun(id: string, prompt: string, model?: string, signal?: AbortSignal) {
   if (!isDesktop) throw new Error("SUBSCRIPTION CLIs ONLY WORK IN THE DESKTOP APP");
-  return invoke<{ text: string; stderr: string; code: number }>("cli_run", { id, prompt, model: model || null });
+  const requestId = newRequestId();
+  const onAbort = () => void invoke("llm_cancel", { requestId }).catch(() => {});
+  signal?.addEventListener("abort", onAbort, { once: true });
+  try {
+    return await invoke<{ text: string; stderr: string; code: number }>("cli_run", { id, prompt, model: model || null, requestId });
+  } catch (e) {
+    if (signal?.aborted) throw new DOMException("CANCELLED", "AbortError");
+    throw e instanceof Error ? e : new Error(String(e));
+  } finally {
+    signal?.removeEventListener("abort", onAbort);
+  }
 }

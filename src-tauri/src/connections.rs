@@ -88,11 +88,10 @@ fn write_file_secrets(app: &AppHandle, m: &HashMap<String, String>) -> Result<()
 
 /// Returns (key, store) where store is "KEYCHAIN" or "FILE".
 pub fn get_secret(app: &AppHandle, id: &str) -> Option<(String, &'static str)> {
-    if let Ok(entry) = keyring::Entry::new(SERVICE, id) {
-        if let Ok(k) = entry.get_password() {
+    if let Ok(entry) = keyring::Entry::new(SERVICE, id)
+        && let Ok(k) = entry.get_password() {
             return Some((k, "KEYCHAIN"));
         }
-    }
     file_secrets(app).ok()?.get(id).cloned().map(|k| (k, "FILE"))
 }
 
