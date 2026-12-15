@@ -5,7 +5,7 @@ test("demo mode resolves 2–1 with a minority report and saves to the archive",
   await ask(page, "Should we adopt the four-day week?");
   await expect(page.locator(".stagebar")).toBeVisible();
   await expect(page.locator(".vword")).toHaveText("APPROVED", { timeout: 20_000 });
-  await expect(page.getByText("MINORITY REPORT")).toBeVisible();
+  await expect(page.getByText(/INTERNAL CONFLICT/)).toBeVisible();
   await expect(page.locator(".mrow")).toContainText("CASPER·3");
   await page.locator(".acts").getByRole("button", { name: /ARCHIVE/ }).click();
   await expect(page.locator(".row").first()).toContainText("four-day week");

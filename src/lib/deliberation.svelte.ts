@@ -34,12 +34,36 @@ export interface LiveUnit {
   retry: string;
   error: string;
   calls: number;
+  /** A short machine-log line of what this facet is thinking right now. */
+  fragment: string;
+  /** Set for a moment when this brain's vote locks in. */
+  locked: boolean;
 }
 
+/** The last complete step of the "reasoning" list while a position streams in. */
+export function lastReasoning(text: string): string {
+  const i = text.indexOf('"reasoning"');
+  if (i < 0) return "";
+  const steps = [...text.slice(i + 11).matchAll(/"((?:[^"\\]|\\.)*)"/g)].map((m) => m[1]);
+  // the list ends at the first "]" after it; ignore strings that belong to later fields
+  const end = text.indexOf("]", i);
+  const within = end < 0 ? steps : [...text.slice(i + 11, end).matchAll(/"((?:[^"\\]|\\.)*)"/g)].map((m) => m[1]);
+  const last = within[within.length - 1] ?? "";
+  return last.replace(/\\"/g, '"').replace(/\\n/g, " ");
+}
+
+const FRAGMENT: Record<RoundKind, string> = {
+  answer: "ANALYSING PROPOSAL",
+  critique: "FILING OBJECTIONS",
+  revise: "REVISING POSITION",
+  vote: "CASTING VOTE",
+  synthesis: "FORMING THE RESOLUTION",
+};
+
 const emptyLive = (): Record<UnitId, LiveUnit> => ({
-  melchior: { kind: null, text: "", preview: "", retry: "", error: "", calls: 0 },
-  balthasar: { kind: null, text: "", preview: "", retry: "", error: "", calls: 0 },
-  casper: { kind: null, text: "", preview: "", retry: "", error: "", calls: 0 },
+  melchior: { kind: null, text: "", preview: "", retry: "", error: "", calls: 0, fragment: "", locked: false },
+  balthasar: { kind: null, text: "", preview: "", retry: "", error: "", calls: 0, fragment: "", locked: false },
+  casper: { kind: null, text: "", preview: "", retry: "", error: "", calls: 0, fragment: "", locked: false },
 });
 
 let runId = 0;
@@ -213,9 +237,11 @@ export async function submit(proposal: string, opts: { followUp?: boolean; attac
           l.preview = "";
           l.retry = "";
           l.calls++;
+          l.fragment = FRAGMENT[kind];
           magi.units[u] = slabFor(kind);
         } else if (phase === "failed") {
           l.error = detail ?? "FAILED";
+          l.fragment = "SIGNAL LOST";
           magi.units[u] = kind === "answer" ? "none" : "waiting";
         } else if (phase === "waiting" || phase === "done") {
           if (magi.units[u] !== "none") magi.units[u] = "waiting";
@@ -225,6 +251,10 @@ export async function submit(proposal: string, opts: { followUp?: boolean; attac
         if (id !== runId) return;
         const l = magi.live[u];
         l.text = text;
+        if (kind === "answer" || kind === "revise") {
+          const step = lastReasoning(text);
+          if (step) l.fragment = step.toUpperCase().slice(0, 80);
+        }
         l.preview =
           kind === "synthesis"
             ? text
@@ -240,6 +270,12 @@ export async function submit(proposal: string, opts: { followUp?: boolean; attac
       entry: (e) => {
         if (id !== runId) return;
         magi.entries.push(e);
+        if (e.kind === "vote" && !e.error) {
+          const l = magi.live[e.unit];
+          l.fragment = "VOTE LOCKED";
+          l.locked = true;
+          setTimeout(() => (l.locked = false), 700);
+        }
         if (live) {
           void audit({
             t: new Date().toISOString(),

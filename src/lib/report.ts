@@ -45,7 +45,7 @@ export function turnMarkdown(r: DeliberationRecord, m: TurnMeta, opts: { full?: 
     out.push("");
   }
   if (o.verdict === "approve" && o.minority.length) {
-    out.push("**Minority report**");
+    out.push("**Internal conflict (dissenting facet)**");
     out.push("");
     for (const d of o.minority) out.push(`- ${NAME[d.unit]}: ${d.reason}`);
     out.push("");

@@ -13,7 +13,19 @@
     units,
     onselect,
     selectable = false,
-  }: { units: Record<UnitId, UnitState>; onselect?: (u: UnitId) => void; selectable?: boolean } = $props();
+    fragments = {},
+    locked = {},
+  }: {
+    units: Record<UnitId, UnitState>;
+    onselect?: (u: UnitId) => void;
+    selectable?: boolean;
+    /** A short line of what each facet is thinking, shown under its name. */
+    fragments?: Partial<Record<UnitId, string>>;
+    /** Brains whose vote just locked in (one flash). */
+    locked?: Partial<Record<UnitId, boolean>>;
+  } = $props();
+  const clip = (t: string, n: number) => (t.length > n ? t.slice(0, n - 1) + "…" : t);
+  const FRAG_MAX: Record<UnitId, number> = { balthasar: 26, casper: 30, melchior: 30 };
 
   const SHAPES: Record<UnitId, { points: string; label: [number, number]; rotate?: number }> = {
     balthasar: { points: "215,12 425,12 425,150 362,213 278,213 215,150", label: [320, 112] },
@@ -62,6 +74,7 @@
     <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
     <g
       class="unit {st}"
+      class:lock={locked[id]}
       style:--phase="{i * 170}ms"
       role={selectable ? "button" : undefined}
       tabindex={selectable ? 0 : undefined}
@@ -81,6 +94,9 @@
       <text class="label" x={SHAPES[id].label[0]} y={SHAPES[id].label[1]} text-anchor="middle">
         {u.name}·{u.num}
       </text>
+      {#if fragments[id] && st !== "idle"}
+        <text class="frag" x={SHAPES[id].label[0]} y={SHAPES[id].label[1] + 30} text-anchor="middle">› {clip(fragments[id]!, FRAG_MAX[id])}</text>
+      {/if}
     </g>
   {/each}
 </svg>
@@ -184,6 +200,28 @@
   .reject .edge { stroke: var(--alert); stroke-width: 6; }
   .none .edge { stroke: var(--sky); }
 
+  .frag {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    letter-spacing: 0.04em;
+    fill: var(--amber-hot);
+  }
+  .waiting .frag { fill: #e8f6ff; }
+  .approve .frag,
+  .done .frag,
+  .reject .frag,
+  .none .frag { fill: #04140b; }
+
+  /* vote lock-in: one hard white flash, then back (a single event, well under 3 Hz) */
+  .lock .fill {
+    animation: lock 0.6s steps(1, end) 1;
+  }
+  @keyframes lock {
+    0% { fill: #fff; fill-opacity: 1; }
+    35% { fill: var(--amber-hot); fill-opacity: 1; }
+    100% { }
+  }
+
   /* glitch blocks: red pixel staircases flicking in and out in steps */
   .glitch rect {
     fill: var(--blood);
@@ -197,6 +235,7 @@
     75% { opacity: 0; }
   }
 
+  :global(:root.calm) .lock .fill,
   :global(:root.calm) .thinking .fill,
   :global(:root.calm) .voting .fill,
   :global(:root.calm) .glitch rect {

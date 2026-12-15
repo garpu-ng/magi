@@ -190,7 +190,13 @@
   </div>
 
   <div class="core">
-    <TriCore units={magi.units} selectable={magi.phase !== "idle"} onselect={(u) => (open = u)} />
+    <TriCore
+      units={magi.units}
+      selectable={magi.phase !== "idle"}
+      onselect={(u) => (open = u)}
+      fragments={magi.phase === "deliberating" ? Object.fromEntries(UNIT_ORDER.map((u) => [u, magi.live[u].fragment])) : {}}
+      locked={Object.fromEntries(UNIT_ORDER.map((u) => [u, magi.live[u].locked]))}
+    />
   </div>
 
   <div class="votes">
@@ -220,10 +226,10 @@
   >
     {#if magi.phase === "deliberating"}
       <StageBar />
-      <div class="echo mono" title={magi.proposal}>&gt; {magi.proposal}</div>
+      <div class="echo mono" title={magi.proposal}><span class="pno">PROPOSAL {magi.code} · SUBMITTED BY OPERATOR</span> &gt; {magi.proposal}</div>
       <div class="pfoot mono">
-        <span>SELECT A UNIT TO WATCH IT THINK</span>
-        <span>ESC TO CANCEL</span>
+        <span>SELECT A BRAIN TO MONITOR ITS FACET</span>
+        <span>ESC TO ABORT</span>
       </div>
     {:else if magi.phase === "resolved" && magi.record && o}
       <div class="verdict {magi.verdict}">
@@ -244,7 +250,7 @@
         </div>
         <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
         <div class="vbody" tabindex="0" role="region" aria-label="Resolution">
-          <div class="q mono" title={magi.proposal}>&gt; {magi.proposal}</div>
+          <div class="q mono" title={magi.proposal}>PROPOSAL {magi.code} &gt; {magi.proposal}</div>
           {#if magi.record.attachments?.length}
             <div class="q mono">⎘ {magi.record.attachments.map((a) => a.name).join(" · ")}</div>
           {/if}
@@ -261,15 +267,16 @@
           {/if}
           {#if o.verdict === "approve" && o.minority.length}
             <div class="minority">
-              <div class="mh ui"><span class="jp">少数意見</span> MINORITY REPORT</div>
+              <div class="mh ui"><span class="jp">内部葛藤</span> INTERNAL CONFLICT · {o.tally}</div>
               {#each o.minority as d (d.unit)}
                 <button class="mrow" onclick={() => (open = d.unit)}>
-                  <b class="mono">{unitName(d.unit)}</b>
+                  <b class="mono">{unitName(d.unit)} OBJECTS</b>
                   <span>{d.reason}</span>
                 </button>
               {/each}
             </div>
           {/if}
+          {#if o.final}<div class="eot mono">— END OF RESOLUTION · {o.backers.length}/3 AGREE —</div>{/if}
         </div>
         <div class="vfoot">
           <div class="acts">
@@ -290,7 +297,7 @@
             maxlength="20000"
             spellcheck="false"
             aria-label="Follow-up question"
-            placeholder="FOLLOW-UP · THE COUNCIL REMEMBERS THIS SESSION…"
+            placeholder="FOLLOW-UP · THE MAGI REMEMBER THIS SESSION…"
           ></textarea>
           <button class="btn mini-btn" type="submit" disabled={!follow.trim()}><span class="jp">続行</span></button>
         </form>
@@ -312,7 +319,7 @@
             rows="2"
             maxlength="20000"
             spellcheck="false"
-            placeholder="ASK ANYTHING. PASTE CODE, A DRAFT OR A DECISION…"
+            placeholder="AWAITING PROPOSAL · A QUESTION, A DECISION, A CHOICE OR A PLAN…"
           ></textarea>
           <div class="side">
             <button class="btn submit" type="submit" disabled={!draft.trim() || reading > 0}>
@@ -453,7 +460,9 @@
   .vote .n { font-size: 18px; font-weight: 900; }
   .vote .v { white-space: nowrap; margin-left: auto; font-family: var(--font-jp-display); }
   .vote.approve { background: var(--magi-green); color: #000; border-color: var(--magi-green); }
-  .vote.reject { background: var(--alert); color: #000; border-color: var(--alert); }
+  .vote.done { background: var(--magi-green); color: #000; border-color: var(--magi-green); }
+  .vote.reject { background: var(--magi-green); color: #000; border-color: var(--alert); box-shadow: inset 0 0 0 2px var(--alert); }
+  .vote.waiting { border-color: var(--sky); color: var(--sky); }
   .vote.none { background: var(--sky); color: #000; border-color: var(--sky); }
 
   .console {
@@ -800,6 +809,17 @@
   }
   .dim {
     color: var(--amber-dim);
+  }
+  .pno {
+    color: var(--amber-dim);
+    margin-right: 6px;
+  }
+  .eot {
+    margin-top: 10px;
+    font-size: 10px;
+    letter-spacing: 0.14em;
+    color: var(--amber-deep);
+    text-align: center;
   }
   .minority {
     margin-top: 10px;
