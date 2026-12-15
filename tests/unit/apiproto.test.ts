@@ -108,3 +108,11 @@ describe("responses", () => {
     expect(modelsList(all, 1).data.map((m) => m.id)).toEqual(["magi", "magi:general", "magi:legal"]);
   });
 });
+
+describe("answer length over the API", () => {
+  it("uses the app default and accepts a per-request override", () => {
+    expect(parseChat({ messages: [{ role: "user", content: "x" }] }, all, general, "standard").rules.length).toBe("standard");
+    expect(ask({ magi: { length: "detailed" }, messages: [{ role: "user", content: "x" }] }).rules.length).toBe("detailed");
+    expect(() => ask({ magi: { length: "epic" }, messages: [{ role: "user", content: "x" }] })).toThrow(/magi.length/);
+  });
+});

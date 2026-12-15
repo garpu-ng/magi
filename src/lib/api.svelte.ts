@@ -136,7 +136,7 @@ async function handle(r: Req) {
     } catch {
       throw new ApiError(400, "body is not valid JSON");
     }
-    const job = parseChat(body, allCouncils(), activeCouncil());
+    const job = parseChat(body, allCouncils(), activeCouncil(), settings.answerLength);
     job.rules = applyRules(job.rules, pol.policy).rules; // per-request overrides can't escape the policy
     if (!conns.loaded) await refresh().catch(() => {});
     if (!anyLinked()) throw new ApiError(409, "no AI is linked to the MAGI units yet (open MAGI, CONNECTIONS)", "not_configured");

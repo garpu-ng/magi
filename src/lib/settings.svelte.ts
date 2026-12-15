@@ -1,5 +1,6 @@
 /* User-facing switches. Calm mode removes flicker, strobe, glitch and type-on (bible 5.2). */
 import type { ScenarioId } from "./script";
+import type { AnswerLength } from "./engine";
 
 const prefersReduced =
   typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -22,6 +23,8 @@ export const settings = $state({
   retries: load("magi.retries", 2),
   /** Readable mode: larger, calmer type for long reading; no glow. */
   readable: load("magi.readable", false),
+  /** How long answers are: brief by default. */
+  answerLength: load<AnswerLength>("magi.answerLength", "brief"),
   /** Local OpenAI-compatible API (desktop only). */
   apiEnabled: load("magi.apiEnabled", false),
   apiPort: load("magi.apiPort", 7377),
@@ -35,6 +38,7 @@ export function persistSettings() {
     localStorage.setItem("magi.timeoutSec", JSON.stringify(settings.timeoutSec));
     localStorage.setItem("magi.retries", JSON.stringify(settings.retries));
     localStorage.setItem("magi.readable", JSON.stringify(settings.readable));
+    localStorage.setItem("magi.answerLength", JSON.stringify(settings.answerLength));
     localStorage.setItem("magi.apiEnabled", JSON.stringify(settings.apiEnabled));
     localStorage.setItem("magi.apiPort", JSON.stringify(settings.apiPort));
   } catch {

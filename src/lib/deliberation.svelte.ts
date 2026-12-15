@@ -18,7 +18,8 @@ import { attachmentContext, type Attachment } from "./attachments";
 import { pol, policyBlock } from "./policy.svelte";
 import { applyRules, connectionBlocked } from "./policy";
 
-export type UnitState = "idle" | "thinking" | "voting" | "waiting" | Vote;
+/** waiting = done with the current stage (blue); done = finished everything (green). */
+export type UnitState = "idle" | "thinking" | "voting" | "waiting" | "done" | Vote;
 
 export interface Resolution {
   headlineJp: string;
@@ -183,7 +184,7 @@ export async function submit(proposal: string, opts: { followUp?: boolean; attac
   const live = anyLinked();
   magi.mode = live ? "LIVE" : "DEMO";
   const units = live ? liveUnits(council) : demoUnits(settings.scenario, council.personas);
-  const rules = live ? applyRules(council.rules, pol.policy).rules : DEMO_RULES;
+  const rules = live ? { ...applyRules(council.rules, pol.policy).rules, length: settings.answerLength } : DEMO_RULES;
   magi.models = Object.fromEntries(units.map((u) => [u.id, u.model]));
   const providerOf = (u: UnitId) => conns.list.find((x) => x.id === unitCfg[u].connectionId)?.provider ?? "none";
 
@@ -270,13 +271,21 @@ export async function submit(proposal: string, opts: { followUp?: boolean; attac
   finish(rec, council);
 }
 
+/** End state of a brain: green when it finished its work; a losing vote keeps a red edge; blue glitch if it never answered. */
+function finalState(rec: DeliberationRecord, u: UnitId): UnitState {
+  const o = rec.outcome;
+  if (o.backers.includes(u)) return "approve";
+  if (!rec.positions[u]?.answer) return "none";
+  return o.verdict === "approve" || o.verdict === "vetoed" ? "reject" : "done";
+}
+
 function finish(rec: DeliberationRecord, council: Council) {
   const o = rec.outcome;
   magi.record = rec;
   magi.verdict = o.verdict;
   magi.tally = o.tally;
   for (const u of UNIT_ORDER) {
-    magi.units[u] = o.backers.includes(u) ? "approve" : rec.positions[u]?.answer ? (o.verdict === "approve" || o.verdict === "vetoed" ? "reject" : "none") : "none";
+    magi.units[u] = finalState(rec, u);
   }
   if (o.verdict === "approve") {
     const unanimous = o.backers.length === 3;
@@ -362,7 +371,7 @@ function finishFromArchive(rec: DeliberationRecord, council: Council) {
   magi.tally = o.tally;
   magi.council = { id: council.id, name: council.name };
   for (const u of UNIT_ORDER) {
-    magi.units[u] = o.backers.includes(u) ? "approve" : rec.positions[u]?.answer ? (o.verdict === "approve" || o.verdict === "vetoed" ? "reject" : "none") : "none";
+    magi.units[u] = finalState(rec, u);
   }
   if (o.verdict === "approve") {
     magi.resolution = { headlineJp: o.backers.length === 3 ? "全会一致" : "多数決", headline: o.backers.length === 3 ? "UNANIMOUS" : "MAJORITY", body: o.final ?? "" };

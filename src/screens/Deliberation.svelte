@@ -15,7 +15,12 @@
   import { anyLinked } from "../lib/units.svelte";
   import { go } from "../lib/router.svelte";
   import { magi, submit, reset, cancel } from "../lib/deliberation.svelte";
-  import { settings } from "../lib/settings.svelte";
+  import { settings, persistSettings } from "../lib/settings.svelte";
+  import { LENGTHS } from "../lib/engine";
+  function cycleLength() {
+    settings.answerLength = LENGTHS[(LENGTHS.indexOf(settings.answerLength) + 1) % LENGTHS.length];
+    persistSettings();
+  }
   import { activeCouncil, PROTOCOL_LABEL, RULE_LABEL } from "../lib/councils.svelte";
   import { pol } from "../lib/policy.svelte";
   import { applyRules } from "../lib/policy";
@@ -149,7 +154,7 @@
 
   const voteLabel = (u: UnitId) => {
     const s = magi.units[u];
-    return s === "approve" ? "承認" : s === "reject" ? "否決" : s === "none" ? "無回答" : s === "voting" ? "投票中" : s === "waiting" ? "完了" : s === "thinking" ? "審議中" : "待機";
+    return s === "approve" ? "承認" : s === "reject" ? "否決" : s === "none" ? "無回答" : s === "voting" ? "投票中" : s === "waiting" ? "待機中" : s === "done" ? "完了" : s === "thinking" ? "審議中" : "待機";
   };
   const unitName = (u: UnitId) => `${UNITS[u].name}·${UNITS[u].num}`;
 </script>
@@ -168,6 +173,12 @@
         </button>
       </div>
       <div>PROTOCOL : {live ? `${PROTOCOL_LABEL[effective.rules.protocol]} · ${RULE_LABEL[effective.rules.rule]}` : "QUICK · SCRIPTED"}{#if live && effective.changed.length}<span class="polmark" title="Adjusted by {pol.policy?.name} policy: {effective.changed.join(', ')}">&nbsp;·&nbsp;POLICY</span>{/if}</div>
+      {#if live}
+        <div>
+          LENGTH :
+          <button class="chip" onclick={cycleLength} disabled={magi.phase === "deliberating"} title="Answer length (click to change)">{settings.answerLength} ▸</button>
+        </div>
+      {/if}
       <div>EX_MODE : {live ? "LIVE" : "DEMO"}</div>
     </div>
   </div>

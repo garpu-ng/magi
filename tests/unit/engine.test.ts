@@ -202,3 +202,27 @@ describe("deliberate", () => {
     expect(texts.size).toBe(3);
   });
 });
+
+describe("MAGI system prompt and answer length", () => {
+  it("tells each brain who it is and how the MAGI decide", async () => {
+    const [m] = council({ melchior: "Yes", balthasar: "Yes", casper: "No" }, { melchior: "Yes", balthasar: "Yes", casper: "No" });
+    const { systemFor, MAGI_SYSTEM } = await import("../../src/lib/engine");
+    const sys = systemFor({ ...m.u, label: "MELCHIOR-1" });
+    expect(sys.startsWith("YOU ARE MELCHIOR-1.")).toBe(true);
+    expect(sys).toContain(MAGI_SYSTEM);
+    expect(MAGI_SYSTEM).toMatch(/Naoko Akagi/);
+    expect(MAGI_SYSTEM).toMatch(/at least two of three/);
+  });
+  it("asks for brief answers by default and longer ones when set", async () => {
+    const run = async (length?: "brief" | "detailed") => {
+      const units = council({ melchior: "Yes", balthasar: "Yes", casper: "No" }, { melchior: "Yes", balthasar: "Yes", casper: "No" });
+      await deliberate({ proposal: "Q", units: units.map((x) => x.u), rules: { ...quick, synthesis: true, ...(length ? { length } : {}) } });
+      return units.flatMap((x) => x.calls);
+    };
+    const brief = await run();
+    expect(brief.find((c) => c.kind === "ANSWER")!.prompt).toMatch(/BRIEF: at most 60 words/);
+    expect(brief.find((c) => c.kind === "SYNTHESIS")!.prompt).toMatch(/BRIEF: at most 60 words/);
+    const long = await run("detailed");
+    expect(long.find((c) => c.kind === "ANSWER")!.prompt).toMatch(/DETAILED/);
+  });
+});

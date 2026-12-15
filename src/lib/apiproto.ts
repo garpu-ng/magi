@@ -5,12 +5,12 @@
  *   model: "magi" (active council) or "magi:<council-id>"
  *   messages: system/developer -> extra context; user/assistant pairs -> history;
  *             the last user message is the question (text, plus data: URL images)
- *   magi: { protocol?, rule?, veto?, budget_usd? } optional per-request rule overrides
+ *   magi: { protocol?, rule?, veto?, budget_usd?, length? } optional per-request overrides
  *   stream: true -> SSE; progress arrives as SSE comments, the answer as content deltas
  *
  * The reply carries the answer as the assistant message and the full deliberation under `magi`.
  */
-import type { DeliberationRecord, ImagePart, Rules, Turn } from "./engine";
+import { LENGTHS, type AnswerLength, type DeliberationRecord, type ImagePart, type Rules, type Turn } from "./engine";
 import type { Council } from "./councils.svelte";
 
 export interface ChatJob {
@@ -55,7 +55,7 @@ function textOf(content: unknown, images: ImagePart[] | null): string {
   return out.join("\n");
 }
 
-export function parseChat(body: unknown, councils: Council[], active: Council): ChatJob {
+export function parseChat(body: unknown, councils: Council[], active: Council, defaultLength: AnswerLength = "brief"): ChatJob {
   const b = body as any;
   if (!b || typeof b !== "object") throw new ApiError(400, "body must be a JSON object");
   const model = typeof b.model === "string" && b.model ? b.model : "magi";
@@ -88,7 +88,7 @@ export function parseChat(body: unknown, councils: Council[], active: Council): 
   if (!proposal) throw new ApiError(400, "the question is empty");
   if (proposal.length > 400_000) throw new ApiError(413, "the question is over 400,000 characters");
 
-  const rules: Rules = { ...council.rules };
+  const rules: Rules = { ...council.rules, length: defaultLength };
   const o = b.magi ?? {};
   if (o.protocol != null) {
     if (!PROTOCOLS.includes(o.protocol)) throw new ApiError(400, `magi.protocol must be one of ${PROTOCOLS.join(", ")}`);
@@ -99,6 +99,10 @@ export function parseChat(body: unknown, councils: Council[], active: Council): 
     rules.rule = o.rule;
   }
   if (o.veto != null) rules.veto = !!o.veto;
+  if (o.length != null) {
+    if (!LENGTHS.includes(o.length)) throw new ApiError(400, `magi.length must be one of ${LENGTHS.join(", ")}`);
+    rules.length = o.length;
+  }
   if (o.budget_usd != null) {
     const n = Number(o.budget_usd);
     if (!(n > 0)) throw new ApiError(400, "magi.budget_usd must be a positive number");

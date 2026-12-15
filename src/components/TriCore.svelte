@@ -1,7 +1,8 @@
 <!--
   MAGI Tri-Core (bible 6.1): three interlocking chamfered slabs around a MAGI hub.
-  States per unit: idle (outline), thinking (hatched, blinking at 2 Hz),
-  approve (green), reject (red), none (blue with glitch blocks eating in).
+  States per unit: idle (outline), thinking / voting (hatched, blinking at 2 Hz), waiting (blue overlay:
+  done with the current stage), and at the end green for every brain that finished (approve, done;
+  a losing vote, reject, keeps a red edge), none (blue with glitch blocks eating in).
   Clicking a slab opens that unit's hidden answer.
 -->
 <script lang="ts">
@@ -40,10 +41,6 @@
     <pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
       <rect width="6" height="6" fill="#000" />
       <rect width="2" height="6" fill="var(--amber-deep)" />
-    </pattern>
-    <pattern id="hatch-green" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)">
-      <rect width="6" height="6" fill="#000" />
-      <rect width="2" height="6" fill="var(--terrain)" />
     </pattern>
     {#each ids as id (id)}
       <clipPath id="clip-{id}"><polygon points={SHAPES[id].points} /></clipPath>
@@ -144,17 +141,20 @@
     animation: think var(--blink) steps(1, end) infinite;
     animation-delay: var(--phase);
   }
-  .voting .fill {
-    fill: url(#hatch-green);
-  }
-  /* waiting: finished its part of the current stage; steady, no blink */
+  /* waiting: finished its part of the current stage; a steady blue overlay */
   .waiting .fill {
-    fill: url(#hatch);
-    fill-opacity: 0.4;
+    fill: var(--sky);
+    fill-opacity: 0.42;
+    filter: drop-shadow(0 0 8px rgb(67 168 231 / 0.35));
+  }
+  .waiting .edge {
+    stroke: var(--sky);
+  }
+  .waiting .label {
+    fill: #e8f6ff;
   }
   .thinking .label,
-  .voting .label,
-  .waiting .label {
+  .voting .label {
     fill: var(--amber-hot);
   }
   @keyframes think {
@@ -162,27 +162,26 @@
     50%, 100% { fill-opacity: 0; }
   }
 
-  .approve .fill {
+  .approve .fill,
+  .done .fill,
+  .reject .fill {
     fill: var(--magi-green);
     filter: drop-shadow(0 0 10px rgb(82 242 154 / 0.45));
-  }
-  .reject .fill {
-    fill: var(--alert);
-    filter: drop-shadow(0 0 10px rgb(227 41 15 / 0.45));
   }
   .none .fill {
     fill: var(--sky);
     filter: drop-shadow(0 0 10px rgb(67 168 231 / 0.45));
   }
   .approve .label,
+  .done .label,
+  .reject .label,
   .none .label {
     fill: #04140b;
   }
-  .reject .label {
-    fill: var(--ember);
-  }
-  .approve .edge { stroke: var(--magi-green); }
-  .reject .edge { stroke: var(--alert); }
+  .approve .edge,
+  .done .edge { stroke: var(--magi-green); }
+  /* outvoted: finished (green) but its answer lost, so the edge stays red */
+  .reject .edge { stroke: var(--alert); stroke-width: 6; }
   .none .edge { stroke: var(--sky); }
 
   /* glitch blocks: red pixel staircases flicking in and out in steps */

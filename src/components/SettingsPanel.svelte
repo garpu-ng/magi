@@ -79,6 +79,15 @@
   <label class="row"><input type="checkbox" bind:checked={settings.readable} /> <b>READABLE MODE</b> <span>LARGER, PLAIN TEXT FOR LONG ANSWERS</span></label>
   <label class="row"><input type="checkbox" bind:checked={settings.clock} /> <b>ITERATION TIME</b> <span>SHOW HOW LONG THE COUNCIL THINKS</span></label>
 
+  <h3 class="ui">ANSWERS</h3>
+  <div class="row">
+    <b>LENGTH</b>
+    <button class="mini" class:on={settings.answerLength === "brief"} onclick={() => (settings.answerLength = "brief")}>BRIEF</button>
+    <button class="mini" class:on={settings.answerLength === "standard"} onclick={() => (settings.answerLength = "standard")}>STANDARD</button>
+    <button class="mini" class:on={settings.answerLength === "detailed"} onclick={() => (settings.answerLength = "detailed")}>DETAILED</button>
+  </div>
+  <p class="note mono">BRIEF: ABOUT 60 WORDS, DECISION FIRST. STANDARD: UNDER 200. DETAILED: UP TO 800.</p>
+
   <h3 class="ui">RELIABILITY</h3>
   <label class="row">
     <b>TIMEOUT PER CALL</b>

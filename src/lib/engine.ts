@@ -27,7 +27,12 @@ export interface Rules {
   synthesis: boolean;
   /** Stop starting new rounds once the estimated cost reaches this (USD). null = no cap. */
   budgetUsd: number | null;
+  /** How long answers should be. Missing = "brief". */
+  length?: AnswerLength;
 }
+
+export type AnswerLength = "brief" | "standard" | "detailed";
+export const LENGTHS: AnswerLength[] = ["brief", "standard", "detailed"];
 
 export const DEFAULT_RULES: Rules = { protocol: "debate", rule: "majority", veto: true, synthesis: true, budgetUsd: null };
 
@@ -172,11 +177,46 @@ const LETTERS = ["A", "B", "C"];
 
 /* ---------------------------------------------------------------- prompts */
 
-const COUNCIL = `You are one unit of the MAGI, a council of three independent AIs. A proposal is decided only when at least two units back the same answer.
-Stay in your persona, but be genuinely helpful, accurate and specific. Your persona shapes your judgement, not your honesty.
-When asked for JSON, reply with exactly one JSON object and nothing else. Markdown is allowed inside the "answer" string.`;
+/**
+ * Shared system prompt: who the MAGI are, so every unit plays its part in the system as the lore
+ * describes it. The council persona (scientist / mother / woman, or a preset's specialist role)
+ * comes first; this frame follows.
+ */
+export const MAGI_SYSTEM = `ABOUT THE MAGI
+You are one of the three brains of the MAGI, the supercomputer system that runs NERV headquarters beneath Tokyo-3.
+The MAGI were designed by Dr. Naoko Akagi, the scientist who developed personality-transplant operating systems. She imprinted each brain with one facet of her own personality:
+- MELCHIOR-1 holds her as a SCIENTIST: reason, evidence, correctness.
+- BALTHASAR-2 holds her as a MOTHER: protection, responsibility, the people affected and the long term.
+- CASPER-3 holds her as a WOMAN: desire, intuition, personal values, what one actually wants.
+Because the three facets disagree, the MAGI do not trust any single brain. Every proposal is deliberated by all three independently, and a resolution passes only when at least two of three agree. If two or more cannot reach an answer, the system deadlocks. Disagreement is the purpose of the design, not a failure.
 
-export const systemFor = (u: EngineUnit) => `${u.persona.trim()}\n\n${COUNCIL}`;
+HOW YOU WORK
+- You are the brain named below. Think and judge only through your own facet; do not try to balance all three yourself. The other two brains cover what you leave out.
+- First you answer on your own. Then you may critique the other brains' answers (anonymised by letter), revise yours, and vote for the answer the MAGI should adopt.
+- Speak like a decision system: decisive, formal, economical. State the decision first. No small talk, no hedging filler, no apologies.
+- Your facet shapes your judgement, never your honesty: do not invent facts, and say so when you do not know. The resolution must be genuinely useful to the person who asked, in the real world.
+- When asked for JSON, reply with exactly one JSON object and nothing else. Markdown is allowed inside the "answer" string.`;
+
+export const systemFor = (u: EngineUnit) => `YOU ARE ${u.label}.\n${u.persona.trim()}\n\n${MAGI_SYSTEM}`;
+
+/** Length guidance per setting: for each unit's answer, and for the final resolution. */
+export const LENGTH_SPEC: Record<AnswerLength, { answer: string; final: string; words: number }> = {
+  brief: {
+    answer: "BRIEF: at most 60 words. The decision or answer in the first sentence, then only the essential reason or step. No headings, no tables, at most 3 short bullets.",
+    final: "BRIEF: at most 60 words. Lead with the decision or answer in one sentence. Add only what the person must know to act. No headings, no tables, at most 3 short bullets. If the question needs code, give only the essential lines.",
+    words: 60,
+  },
+  standard: {
+    answer: "STANDARD: usually under 200 words; as long as the question needs and no longer.",
+    final: "STANDARD: usually under 200 words; as long as the question needs and no longer. Markdown where it helps; headings only if long.",
+    words: 200,
+  },
+  detailed: {
+    answer: "DETAILED: thorough, up to about 600 words, with the reasoning and caveats that matter.",
+    final: "DETAILED: thorough, up to about 800 words. Structure with Markdown headings, lists or tables where they help.",
+    words: 800,
+  },
+};
 
 function contextMessages(history: Turn[]): Msg[] {
   const out: Msg[] = [];
@@ -187,18 +227,18 @@ function contextMessages(history: Turn[]): Msg[] {
   return out;
 }
 
-const POSITION_SCHEMA = `{"answer": string or null, "reasoning": [string], "confidence": number}
-- "answer": your complete answer or decision. As long as the question needs and no longer; usually under 250 words. Use null only if you cannot or will not answer.
+const positionSchema = (len: AnswerLength) => `{"answer": string or null, "reasoning": [string], "confidence": number}
+- "answer": your complete answer or decision. Length ${LENGTH_SPEC[len].answer} Use null only if you cannot or will not answer.
 - "reasoning": 3 to 6 terse steps of how you got there, each under 10 words, like a machine log.
 - "confidence": 0 to 1, how sure you are that your answer is right.`;
 
-export function answerPrompt(proposal: string) {
+export function answerPrompt(proposal: string, len: AnswerLength = "brief") {
   return `[MAGI ROUND: ANSWER]
 PROPOSAL:
 ${proposal || "(empty proposal)"}
 
 Respond ONLY with a JSON object:
-${POSITION_SCHEMA}`;
+${positionSchema(len)}`;
 }
 
 export function critiquePrompt(proposal: string, mine: { letter: string; text: string }, others: { letter: string; text: string }[]) {
@@ -217,7 +257,7 @@ Respond ONLY with JSON: {"critiques": {${others.map((o) => `"${o.letter}": strin
 Each critique under 80 words. Write "No significant issues." if you find none.`;
 }
 
-export function revisePrompt(proposal: string, mine: Position, received: string[]) {
+export function revisePrompt(proposal: string, mine: Position, received: string[], len: AnswerLength = "brief") {
   return `[MAGI ROUND: REVISE]
 PROPOSAL:
 ${proposal || "(empty proposal)"}
@@ -230,7 +270,7 @@ ${received.length ? received.map((r, i) => `${i + 1}. ${r}`).join("\n") : "(none
 
 Revise your answer: accept the valid points, reject the wrong ones. Do not give in just to agree; change only what the critiques actually improve.
 Respond ONLY with a JSON object:
-${POSITION_SCHEMA.replace("}", ', "changed": boolean, "response": string}')}
+${positionSchema(len).replace("}", ', "changed": boolean, "response": string}')}
 - "changed": true if your answer changed in substance.
 - "response": one sentence on what you accepted or rejected, under 30 words.`;
 }
@@ -253,6 +293,7 @@ export function synthesisPrompt(
   adopted: string,
   support: string[],
   objections: string[],
+  len: AnswerLength = "brief",
 ) {
   return `[MAGI ROUND: SYNTHESIS]
 PROPOSAL:
@@ -267,7 +308,8 @@ ${support.length ? support.map((s) => `- ${s}`).join("\n") : "- (no reasons give
 OBJECTIONS RAISED:
 ${objections.length ? objections.map((s) => `- ${s}`).join("\n") : "- (none)"}
 
-Write the final resolution of the MAGI for the person who asked. Keep the adopted answer's position and substance. Fold in any objection that is valid and improves it; ignore the rest. Answer directly, in Markdown where it helps (headings only if long). Do not mention the council, units, votes or this process.`;
+Write the final resolution of the MAGI for the person who asked. Keep the adopted answer's position and substance. Fold in any objection that is valid and improves it; ignore the rest. Answer directly. Do not mention the council, units, votes or this process.
+Length ${LENGTH_SPEC[len].final}`;
 }
 
 /* ---------------------------------------------------------------- parsing */
@@ -443,6 +485,7 @@ export async function deliberate(input: DeliberateInput): Promise<DeliberationRe
     ms: 0,
   };
 
+  const len: AnswerLength = rules.length ?? "brief";
   const debateRounds = rules.protocol === "deep" ? 2 : rules.protocol === "debate" ? 1 : 0;
   const totalStages = 1 + debateRounds * 2 + 1 + (rules.synthesis ? 1 : 0);
   let stageIndex = 0;
@@ -496,7 +539,7 @@ export async function deliberate(input: DeliberateInput): Promise<DeliberationRe
     stage("answer", 1);
     await Promise.all(
       units.map(async (u) => {
-        const text = await run(u, "answer", 1, answerPrompt(proposal), true);
+        const text = await run(u, "answer", 1, answerPrompt(proposal, len), true);
         if (text == null) {
           rec.errors[u.id] = [...rec.entries].reverse().find((e) => e.unit === u.id)?.error ?? "FAILED";
           return;
@@ -556,7 +599,7 @@ export async function deliberate(input: DeliberateInput): Promise<DeliberationRe
       stage("revise", round);
       await Promise.all(
         roundUnits.map(async (u) => {
-          const text = await run(u, "revise", round, revisePrompt(proposal, rec.positions[u.id]!, received.get(u.id) ?? []), true);
+          const text = await run(u, "revise", round, revisePrompt(proposal, rec.positions[u.id]!, received.get(u.id) ?? [], len), true);
           if (text == null) return; // keep the previous answer
           const p = parsePosition(text);
           if (p.answer) rec.positions[u.id] = p; // a unit cannot drop out by revising to null
@@ -604,7 +647,7 @@ export async function deliberate(input: DeliberateInput): Promise<DeliberationRe
         ...(Object.entries(rec.ballots) as [UnitId, Ballot][]).filter(([u]) => !t.backers.includes(u)).map(([, b]) => b.reason),
         ...rec.critiques.filter((c) => c.of === t.winner && c.round === debateRounds).map((c) => c.text),
       ].filter((s) => s && !/^no significant issues/i.test(s));
-      const text = await run(author, "synthesis", 1, synthesisPrompt(proposal, final, support, objections), false);
+      const text = await run(author, "synthesis", 1, synthesisPrompt(proposal, final, support, objections, len), false);
       if (signal.aborted) throw new Cancelled();
       if (text?.trim()) final = text.trim();
     }

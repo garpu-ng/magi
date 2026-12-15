@@ -14,7 +14,7 @@
 
   const u = $derived(UNITS[unit]);
   const slab = $derived(magi.units[unit]);
-  const tone = $derived(slab === "approve" ? "green" : slab === "reject" ? "red" : slab === "none" && magi.phase === "resolved" ? "sky" : "amber");
+  const tone = $derived(slab === "approve" || slab === "done" ? "green" : slab === "reject" ? "red" : slab === "none" && magi.phase === "resolved" ? "sky" : "amber");
   const status = $derived(
     magi.phase === "deliberating"
       ? magi.live[unit].kind
@@ -22,7 +22,9 @@
         : "待機 STANDBY"
       : slab === "approve"
         ? "承認 BACKED THE RESOLUTION"
-        : slab === "reject"
+        : slab === "done"
+          ? "完了 FINISHED"
+          : slab === "reject"
           ? "否決 DISSENT"
           : slab === "none"
             ? "無回答 NO ANSWER / NO QUORUM"

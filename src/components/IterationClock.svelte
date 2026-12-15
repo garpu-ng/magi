@@ -44,7 +44,6 @@
     flex-direction: column;
     align-items: flex-end;
     gap: 2px;
-    transform: skewX(-6deg) rotate(-3deg);
     color: var(--amber-dim);
   }
   .tag {
@@ -72,7 +71,7 @@
   .digits {
     position: relative;
     font-family: var(--font-seg);
-    font-style: italic;
+    font-style: normal;
     font-weight: 700;
     font-size: 40px;
     line-height: 1.1;
