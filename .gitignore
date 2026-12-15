@@ -32,3 +32,4 @@ src-tauri/gen/schemas
 *.key.pub.bak
 test-results/
 playwright-report/
+no-updater.conf.json

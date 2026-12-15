@@ -1,8 +1,10 @@
-# Release: push a tag like v0.3.1 and this builds signed installers for Windows, macOS
-# (Apple Silicon + Intel) and Linux, publishes them as a GitHub Release, and uploads
-# latest.json, which the in-app updater reads.
+# Release: push a tag like v0.7.0, or run this workflow by hand (Actions -> release -> Run workflow).
+# It builds installers for Windows, macOS (Apple Silicon + Intel) and Linux, publishes them as the
+# GitHub Release v<version from package.json>, with notes from docs/releases/v<version>.md.
 #
-# Needs repo secret TAURI_SIGNING_PRIVATE_KEY (the updater signing key; never commit it).
+# In-app updates need repo secret TAURI_SIGNING_PRIVATE_KEY (the updater signing key; never commit
+# it). With the secret, the release also carries signed update files and latest.json. Without it,
+# the installers are still published, but existing installs won't be offered the update.
 name: release
 on:
   push:
@@ -44,6 +46,20 @@ jobs:
         with:
           workspaces: "./src-tauri -> target"
       - run: npm ci
+      - name: Release notes and signing mode
+        id: prep
+        shell: bash
+        env:
+          HAS_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
+        run: |
+          v=$(node -p "require('./package.json').version")
+          f="docs/releases/v$v.md"
+          { echo "body<<MAGI_EOF"; if [ -f "$f" ]; then cat "$f"; else echo "See the commits since the last release for what changed."; fi; echo "MAGI_EOF"; } >> "$GITHUB_OUTPUT"
+          if [ "$HAS_KEY" = "true" ]; then echo "extra=" >> "$GITHUB_OUTPUT"; else
+            echo "::warning::TAURI_SIGNING_PRIVATE_KEY is not set: publishing installers without in-app update files."
+            echo '{"bundle":{"createUpdaterArtifacts":false}}' > no-updater.conf.json
+            echo "extra=--config no-updater.conf.json" >> "$GITHUB_OUTPUT"
+          fi
       - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -52,8 +68,8 @@ jobs:
         with:
           tagName: v__VERSION__
           releaseName: "MAGI System v__VERSION__"
-          releaseBody: "See the commits since the last release for what changed."
+          releaseBody: ${{ steps.prep.outputs.body }}
           releaseDraft: false
           prerelease: false
           updaterJsonPreferNsis: true
-          args: ${{ matrix.args }}
+          args: ${{ matrix.args }} ${{ steps.prep.outputs.extra }}
