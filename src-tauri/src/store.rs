@@ -52,3 +52,30 @@ pub fn store_delete(app: AppHandle, key: String) -> Result<(), String> {
 pub fn store_path(app: AppHandle) -> Result<String, String> {
     Ok(dir(&app)?.display().to_string())
 }
+
+const AUDIT_MAX: u64 = 5 * 1024 * 1024;
+
+/// Append one JSON line to the audit log (audit.jsonl). Rotates to audit.1.jsonl past 5 MB.
+#[tauri::command]
+pub fn audit_append(app: AppHandle, line: String) -> Result<(), String> {
+    use std::io::Write;
+    if line.contains('\n') || line.len() > 64 * 1024 {
+        return Err("invalid audit line".into());
+    }
+    let d = dir(&app)?;
+    let f = d.join("audit.jsonl");
+    if std::fs::metadata(&f).map(|m| m.len() > AUDIT_MAX).unwrap_or(false) {
+        let _ = std::fs::rename(&f, d.join("audit.1.jsonl"));
+    }
+    let mut fh = std::fs::OpenOptions::new().create(true).append(true).open(&f).map_err(|e| e.to_string())?;
+    writeln!(fh, "{line}").map_err(|e| e.to_string())
+}
+
+/// The audit log, older rotated file first.
+#[tauri::command]
+pub fn audit_read(app: AppHandle) -> Result<String, String> {
+    let d = dir(&app)?;
+    let mut s = std::fs::read_to_string(d.join("audit.1.jsonl")).unwrap_or_default();
+    s.push_str(&std::fs::read_to_string(d.join("audit.jsonl")).unwrap_or_default());
+    Ok(s)
+}

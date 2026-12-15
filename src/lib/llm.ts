@@ -15,6 +15,8 @@ export interface Msg {
 export interface CallOpts {
   system: string;
   messages: Msg[];
+  /** Images attached to the last user message. */
+  images?: { mime: string; data: string }[];
   /** Ask for a JSON object (natively where the API supports it). */
   json?: boolean;
   maxTokens?: number;
@@ -58,6 +60,21 @@ function errorText(status: number, body: string) {
 
 const retryableStatus = (s: number) => s === 408 || s === 409 || s === 425 || s === 429 || s >= 500;
 
+/** The messages with images put on the last user message, in each API's own format. */
+function withImages(api: "openai" | "anthropic", o: CallOpts): unknown[] {
+  const imgs = o.images ?? [];
+  if (!imgs.length) return o.messages;
+  const last = o.messages.length - 1;
+  return o.messages.map((m, i) => {
+    if (i !== last || m.role !== "user") return m;
+    const pics =
+      api === "openai"
+        ? imgs.map((im) => ({ type: "image_url", image_url: { url: `data:${im.mime};base64,${im.data}` } }))
+        : imgs.map((im) => ({ type: "image", source: { type: "base64", media_type: im.mime, data: im.data } }));
+    return { role: "user", content: [...pics, { type: "text", text: m.content }] };
+  });
+}
+
 function request(c: Connection, model: string, o: CallOpts, opt: { usageOption: boolean }): { path: string; headers: Record<string, string>; body: unknown } {
   const max = o.maxTokens ?? 16000;
   switch (c.api) {
@@ -69,23 +86,30 @@ function request(c: Connection, model: string, o: CallOpts, opt: { usageOption: 
           model,
           stream: true,
           ...(opt.usageOption ? { stream_options: { include_usage: true } } : {}),
-          messages: [{ role: "system", content: o.system }, ...o.messages],
+          messages: [{ role: "system", content: o.system }, ...withImages("openai", o)],
         },
       };
     case "anthropic":
       return {
         path: "/messages",
         headers: { "anthropic-version": "2023-06-01" },
-        body: { model, max_tokens: max, stream: true, system: o.system, messages: o.messages },
+        body: { model, max_tokens: max, stream: true, system: o.system, messages: withImages("anthropic", o) },
       };
     case "gemini": {
       const m = model.replace(/^models\//, "");
+      const last = o.messages.length - 1;
       return {
         path: `/models/${encodeURIComponent(m)}:streamGenerateContent?alt=sse`,
         headers: {},
         body: {
           systemInstruction: { parts: [{ text: o.system }] },
-          contents: o.messages.map((x) => ({ role: x.role === "assistant" ? "model" : "user", parts: [{ text: x.content }] })),
+          contents: o.messages.map((x, i) => ({
+            role: x.role === "assistant" ? "model" : "user",
+            parts: [
+              ...(i === last ? (o.images ?? []).map((im) => ({ inline_data: { mime_type: im.mime, data: im.data } })) : []),
+              { text: x.content },
+            ],
+          })),
           ...(o.json ? { generationConfig: { responseMimeType: "application/json" } } : {}),
         },
       };
@@ -143,6 +167,7 @@ async function streamOnce(c: Connection, model: string, o: CallOpts, usageOption
 export async function callOnce(c: Connection, model: string, o: CallOpts): Promise<CallResult> {
   if (c.api === "cli") {
     const transcript = o.messages.map((m) => `${m.role === "user" ? "USER" : "ASSISTANT"}:\n${m.content}`).join("\n\n");
+    // CLIs take text on stdin only; images are named in the prompt but not seen.
     const r = await cliRun(c.baseUrl, `${o.system}\n\n---\n\n${transcript}`, model, o.signal);
     if (r.code !== 0 && !r.text.trim()) throw new LlmError(`${c.baseUrl.toUpperCase()} EXIT ${r.code}: ${r.stderr.slice(-300)}`);
     o.onText?.(r.text);

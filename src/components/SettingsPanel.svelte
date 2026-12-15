@@ -3,6 +3,21 @@
   import { settings } from "../lib/settings.svelte";
   import { go } from "../lib/router.svelte";
   import { storePath } from "../lib/store";
+  import { readAudit, toCsv } from "../lib/audit";
+  import { saveText, stamp } from "../lib/files";
+  import { fmtUsd } from "../lib/pricing";
+
+  let auditInfo = $state("");
+  readAudit()
+    .then((l) => {
+      const cost = l.reduce((s, x) => s + (x.cost ?? 0), 0);
+      auditInfo = `${l.length} CALLS LOGGED · ${fmtUsd(cost)} ESTIMATED`;
+    })
+    .catch(() => (auditInfo = "UNAVAILABLE"));
+  async function exportAudit() {
+    const lines = await readAudit();
+    await saveText(`magi-audit-${stamp()}.csv`, toCsv(lines), "text/csv");
+  }
 
   let { onclose }: { onclose: () => void } = $props();
   let where = $state("");
@@ -39,6 +54,13 @@
     <b>RETRIES</b>
     <input class="num" inputmode="numeric" value={settings.retries} onchange={(e) => (settings.retries = clampInt(e.currentTarget.value, 0, 5, 2))} /> <span>ON RATE LIMITS, OVERLOAD, TIMEOUTS (0–5)</span>
   </label>
+
+  <h3 class="ui">AUDIT LOG</h3>
+  <div class="row">
+    <span>{auditInfo}</span>
+    <button class="mini" onclick={exportAudit}>EXPORT CSV</button>
+  </div>
+  <p class="note mono">ONE LINE PER MODEL CALL: TIME, UNIT, PROVIDER, MODEL, TOKENS, COST, DURATION, ERRORS. NEVER THE PROMPT OR THE ANSWER.</p>
 
   <h3 class="ui">DEMO (NO AI LINKED)</h3>
   <div class="row">
@@ -152,6 +174,11 @@
   .mini:focus-visible {
     background: var(--amber);
     color: #000;
+  }
+  .note {
+    font-size: 10px;
+    color: var(--amber-deep);
+    margin: 2px 0 0;
   }
   .where {
     margin: 12px 0 0;

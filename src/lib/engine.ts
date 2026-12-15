@@ -31,9 +31,16 @@ export interface Rules {
 
 export const DEFAULT_RULES: Rules = { protocol: "debate", rule: "majority", veto: true, synthesis: true, budgetUsd: null };
 
+export interface ImagePart {
+  mime: string;
+  data: string; // base64
+}
+
 export interface CallRequest {
   system: string;
   messages: Msg[];
+  /** Images for the last user message (vision models). */
+  images?: ImagePart[];
   json: boolean;
   maxTokens?: number;
   signal: AbortSignal;
@@ -111,6 +118,7 @@ export interface UnitRecord {
 export interface DeliberationRecord {
   v: 1;
   proposal: string;
+  attachments?: { name: string; kind: string; size: number }[];
   history: Turn[];
   rules: Rules;
   units: UnitRecord[];
@@ -145,6 +153,11 @@ export interface Hooks {
 
 export interface DeliberateInput {
   proposal: string;
+  /** Extra context shown under the proposal in every prompt (attached files). */
+  context?: string;
+  images?: ImagePart[];
+  /** What was attached, for the record (names and sizes, not contents). */
+  attachments?: { name: string; kind: string; size: number }[];
   history?: Turn[];
   units: EngineUnit[];
   rules: Rules;
@@ -398,7 +411,9 @@ class Cancelled extends Error {
 }
 
 export async function deliberate(input: DeliberateInput): Promise<DeliberationRecord> {
-  const { proposal, units, rules } = input;
+  const { units, rules } = input;
+  // what the units see: the question plus any attached files
+  const proposal = input.context ? `${input.proposal}\n\n${input.context}` : input.proposal;
   const history = input.history ?? [];
   const hooks = input.hooks ?? {};
   const rnd = input.random ?? Math.random;
@@ -409,7 +424,8 @@ export async function deliberate(input: DeliberateInput): Promise<DeliberationRe
 
   const rec: DeliberationRecord = {
     v: 1,
-    proposal,
+    proposal: input.proposal,
+    ...(input.attachments?.length ? { attachments: input.attachments } : {}),
     history,
     rules: { ...rules },
     units: units.map((u) => ({ id: u.id, label: u.label, model: u.model, persona: u.persona })),
@@ -441,6 +457,7 @@ export async function deliberate(input: DeliberateInput): Promise<DeliberationRe
       const r = await u.call({
         system: systemFor(u),
         messages: [...context, { role: "user", content: prompt }],
+        ...(input.images?.length ? { images: input.images } : {}),
         json,
         signal,
         onText: (t) => hooks.text?.(u.id, kind, t),

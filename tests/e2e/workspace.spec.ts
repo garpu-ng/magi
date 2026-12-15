@@ -50,3 +50,18 @@ test("phone layout: every screen fits the width", async ({ page, errors }) => {
   }
   void errors;
 });
+
+test("command palette: Ctrl+K, search, Enter navigates", async ({ page, errors }) => {
+  await page.goto("/#/deliberation");
+  await page.keyboard.press("Control+k");
+  const dlg = page.getByRole("dialog", { name: "Command palette" });
+  await expect(dlg).toBeVisible();
+  await page.getByRole("combobox", { name: "Command" }).fill("archive");
+  await page.keyboard.press("Enter");
+  await expect(dlg).toHaveCount(0);
+  await expect(page).toHaveURL(/#\/archive/);
+  await page.keyboard.press("Control+k");
+  await page.keyboard.press("Escape");
+  await expect(dlg).toHaveCount(0);
+  void errors;
+});

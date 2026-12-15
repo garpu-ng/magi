@@ -13,12 +13,45 @@
   import Archive from "./screens/Archive.svelte";
   import Councils from "./screens/Councils.svelte";
   import SettingsPanel from "./components/SettingsPanel.svelte";
+  import Palette from "./components/Palette.svelte";
+  import { reset } from "./lib/deliberation.svelte";
   import { loadCouncils } from "./lib/councils.svelte";
   import { loadArchive } from "./lib/sessions.svelte";
 
   loadCouncils().catch(() => {});
   loadArchive().catch(() => {});
   let settingsOpen = $state(false);
+  let paletteOpen = $state(false);
+
+  const SCREEN_KEYS: Record<string, "deliberation" | "archive" | "councils" | "connections" | "status"> = {
+    "1": "deliberation",
+    "2": "archive",
+    "3": "councils",
+    "4": "connections",
+    "5": "status",
+  };
+
+  /** Global shortcuts. Ctrl on Windows/Linux, Cmd on macOS. */
+  function onGlobalKey(e: KeyboardEvent) {
+    const mod = e.ctrlKey || e.metaKey;
+    if (!mod || e.altKey) return;
+    const k = e.key.toLowerCase();
+    if (k === "k") {
+      e.preventDefault();
+      paletteOpen = !paletteOpen;
+    } else if (k === "n" && !e.shiftKey) {
+      e.preventDefault();
+      reset();
+      go("deliberation");
+      setTimeout(() => (document.getElementById("proposal") as HTMLTextAreaElement | null)?.focus(), 30);
+    } else if (k === ",") {
+      e.preventDefault();
+      settingsOpen = !settingsOpen;
+    } else if (SCREEN_KEYS[k]) {
+      e.preventDefault();
+      go(SCREEN_KEYS[k]);
+    }
+  }
   import { router, go, SCREENS } from "./lib/router.svelte";
   import { settings, persistSettings } from "./lib/settings.svelte";
   import { isDesktop } from "./lib/platform";
@@ -44,7 +77,7 @@
   });
 </script>
 
-<svelte:window bind:innerWidth={vw} bind:innerHeight={vh} />
+<svelte:window bind:innerWidth={vw} bind:innerHeight={vh} onkeydown={onGlobalKey} />
 
 <div class="viewport" class:layout-stack={stack} class:layout-stage={!stack}>
   <div
@@ -74,7 +107,10 @@
             {upd.phase === "available" ? `UPDATE v${upd.version} ▲` : `v${upd.current}`}
           </button>
         {/if}
-        <button class="tog ui" class:on={settingsOpen} aria-haspopup="dialog" onclick={() => (settingsOpen = !settingsOpen)}>
+        <button class="tog ui" aria-haspopup="dialog" title="Command palette (Ctrl+K)" onclick={() => (paletteOpen = true)}>
+          <span class="jp">命令</span> CTRL+K
+        </button>
+        <button class="tog ui" class:on={settingsOpen} aria-haspopup="dialog" title="Settings (Ctrl+,)" onclick={() => (settingsOpen = !settingsOpen)}>
           <span class="jp">設定</span> SETTINGS
         </button>
       </nav>
@@ -100,6 +136,12 @@
 
     {#if upd.open}<UpdatePanel />{/if}
     {#if settingsOpen}<SettingsPanel onclose={() => (settingsOpen = false)} />{/if}
+    {#if paletteOpen}
+      <Palette
+        onclose={() => (paletteOpen = false)}
+        onsettings={() => (settingsOpen = true)}
+      />
+    {/if}
 
     <CrtOverlay />
   </div>

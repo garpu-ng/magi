@@ -13,6 +13,8 @@ import { priceFor } from "./pricing";
 import { activeCouncil, type Council } from "./councils.svelte";
 import { demoUnits, DEMO_RULES } from "./demo";
 import { newSessionId, saveTurn, getSession, type Session } from "./sessions.svelte";
+import { audit } from "./audit";
+import { attachmentContext, type Attachment } from "./attachments";
 
 export type UnitState = "idle" | "thinking" | "voting" | "waiting" | Vote;
 
@@ -130,7 +132,7 @@ function liveUnits(council: Council): EngineUnit[] {
         return call(
           c,
           cfg.model,
-          { system: req.system, messages: req.messages, json: req.json, maxTokens: req.maxTokens, signal: req.signal, onText: req.onText },
+          { system: req.system, messages: req.messages, images: req.images, json: req.json, maxTokens: req.maxTokens, signal: req.signal, onText: req.onText },
           {
             retries: Math.max(0, Math.min(5, settings.retries)),
             timeoutMs: Math.max(20, settings.timeoutSec) * 1000,
@@ -147,7 +149,7 @@ function slabFor(kind: RoundKind): UnitState {
   return kind === "vote" ? "voting" : "thinking";
 }
 
-export async function submit(proposal: string, opts: { followUp?: boolean } = {}) {
+export async function submit(proposal: string, opts: { followUp?: boolean; attachments?: Attachment[] } = {}) {
   const id = ++runId;
   ctl?.abort();
   ctl = new AbortController();
@@ -168,9 +170,14 @@ export async function submit(proposal: string, opts: { followUp?: boolean } = {}
   const units = live ? liveUnits(council) : demoUnits(settings.scenario, council.personas);
   const rules = live ? council.rules : DEMO_RULES;
   magi.models = Object.fromEntries(units.map((u) => [u.id, u.model]));
+  const providerOf = (u: UnitId) => conns.list.find((x) => x.id === unitCfg[u].connectionId)?.provider ?? "none";
 
+  const atts = opts.attachments ?? [];
   const rec = await deliberate({
     proposal: magi.proposal,
+    context: attachmentContext(atts),
+    images: live ? atts.filter((a) => a.kind === "image").map((a) => ({ mime: a.mime, data: a.data! })) : [],
+    attachments: atts.map((a) => ({ name: a.name, kind: a.kind, size: a.size })),
     history: $state.snapshot(magi.history),
     units,
     rules,
@@ -217,6 +224,24 @@ export async function submit(proposal: string, opts: { followUp?: boolean } = {}
       entry: (e) => {
         if (id !== runId) return;
         magi.entries.push(e);
+        if (live) {
+          void audit({
+            t: new Date().toISOString(),
+            session: magi.sessionId,
+            code: magi.code,
+            council: council.name,
+            unit: e.unit,
+            stage: e.kind,
+            provider: providerOf(e.unit),
+            model: unitCfg[e.unit].model,
+            in: e.usage.input,
+            out: e.usage.output,
+            cost: e.cost,
+            ms: Math.round(e.ms),
+            ok: !e.error,
+            ...(e.error ? { error: e.error.slice(0, 200) } : {}),
+          });
+        }
         magi.tokens += e.usage.input + e.usage.output;
         if (e.cost == null) magi.costKnown = false;
         else magi.cost += e.cost;

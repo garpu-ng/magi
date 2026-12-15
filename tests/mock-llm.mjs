@@ -18,6 +18,11 @@ const ANSWERS = {
 function reply(who, user) {
   const round = user.match(/\[MAGI ROUND: (\w+)\]/)?.[1] ?? (user.includes("Status check") ? "PING" : "ANSWER");
   if (round === "PING") return "OK";
+  if (round === "ANSWER" && user.includes("ATTACHED FILES")) {
+    const seen = [...user.matchAll(/^--- (\S+)/gm)].map((m) => m[1]).join(", ");
+    const pdf = /Quarterly revenue was (\d+) million/.exec(user);
+    return JSON.stringify({ answer: `I read ${seen}.${pdf ? ` Revenue: ${pdf[1]} million.` : ""} Ship on Tuesday.`, reasoning: ["Read files"], confidence: 0.8 });
+  }
   if (round === "ANSWER") return JSON.stringify({ answer: ANSWERS[who], reasoning: ["Parse proposal", "Weigh risk vs value", "Check reversibility"], confidence: who === "C" ? 0.55 : 0.85 });
   if (round === "CRITIQUE") {
     const letters = [...user.matchAll(/^\[([ABC])\]$/gm)].map((m) => m[1]);

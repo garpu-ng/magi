@@ -90,3 +90,18 @@ test("follow-up continues the session as turn 2", async ({ page, errors }) => {
   await expect(page.locator(".row").first()).toContainText("2 TURNS");
   void errors;
 });
+
+test("attachments: text and PDF files reach every unit", async ({ page, errors }) => {
+  await linkMock(page, "ok", { protocol: "quick" });
+  await page.goto("/#/deliberation");
+  await page.locator("input[type=file]").setInputFiles(["tests/fixtures/budget.csv", "tests/fixtures/report.pdf"]);
+  await expect(page.locator(".chips li")).toHaveCount(2);
+  await expect(page.locator(".chips")).toContainText("1 PAGES");
+  await page.fill("#proposal", "What do these files say?");
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".vword")).toHaveText(/MAJORITY|UNANIMOUS/, { timeout: 30_000 });
+  await expect(page.locator(".vbody .q").nth(1)).toContainText("budget.csv · report.pdf");
+  await page.getByText("MELCHIOR·1").first().click({ force: true });
+  await expect(page.getByRole("dialog")).toContainText("I read budget.csv, report.pdf. Revenue: 7 million.");
+  void errors;
+});

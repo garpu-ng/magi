@@ -21,6 +21,46 @@
   import { turnMarkdown, recordJson } from "../lib/report";
   import { saveText, stamp as fileStamp } from "../lib/files";
   import { fmtTokens, fmtUsd } from "../lib/pricing";
+  import { readAttachment, fmtSize, MAX_FILES, type Attachment } from "../lib/attachments";
+
+  let atts = $state<Attachment[]>([]);
+  let attErr = $state("");
+  let reading = $state(0);
+  let dragging = $state(false);
+  let filePick: HTMLInputElement | undefined = $state();
+
+  async function addFiles(files: FileList | File[] | null | undefined) {
+    attErr = "";
+    for (const f of Array.from(files ?? [])) {
+      if (atts.length >= MAX_FILES) {
+        attErr = `UP TO ${MAX_FILES} FILES`;
+        break;
+      }
+      reading++;
+      try {
+        atts.push(await readAttachment(f));
+      } catch (e) {
+        attErr = String((e as Error).message ?? e).toUpperCase();
+      } finally {
+        reading--;
+      }
+    }
+  }
+
+  function onDrop(e: DragEvent) {
+    e.preventDefault();
+    dragging = false;
+    if (magi.phase !== "idle") return;
+    addFiles(e.dataTransfer?.files);
+  }
+
+  function onPaste(e: ClipboardEvent) {
+    const files = Array.from(e.clipboardData?.files ?? []);
+    if (files.length) {
+      e.preventDefault();
+      addFiles(files);
+    }
+  }
 
   let draft = $state("");
   let follow = $state("");
@@ -53,10 +93,13 @@
 
   function send(e?: Event) {
     e?.preventDefault();
-    if (magi.phase === "deliberating" || !draft.trim()) return;
+    if (magi.phase === "deliberating" || !draft.trim() || reading) return;
     open = null;
     dismissed = false;
-    submit(draft);
+    const files = $state.snapshot(atts) as Attachment[];
+    atts = [];
+    attErr = "";
+    submit(draft, { attachments: files });
   }
 
   function sendFollow(e?: Event) {
@@ -148,7 +191,19 @@
 
   {#if settings.clock}<div class="clock-stack"><IterationClock /></div>{/if}
 
-  <div class="console">
+  <!-- svelte-ignore a11y_no_static_element_interactions -->
+  <div
+    class="console"
+    class:drag={dragging}
+    ondragover={(e) => {
+      if (magi.phase === "idle" && e.dataTransfer?.types.includes("Files")) {
+        e.preventDefault();
+        dragging = true;
+      }
+    }}
+    ondragleave={() => (dragging = false)}
+    ondrop={onDrop}
+  >
     {#if magi.phase === "deliberating"}
       <StageBar />
       <div class="echo mono" title={magi.proposal}>&gt; {magi.proposal}</div>
@@ -176,6 +231,9 @@
         <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
         <div class="vbody" tabindex="0" role="region" aria-label="Resolution">
           <div class="q mono" title={magi.proposal}>&gt; {magi.proposal}</div>
+          {#if magi.record.attachments?.length}
+            <div class="q mono">⎘ {magi.record.attachments.map((a) => a.name).join(" · ")}</div>
+          {/if}
           {#if o.final}
             <Markdown text={o.final} />
           {:else if magi.verdict === "cancelled"}
@@ -236,15 +294,45 @@
             bind:this={input}
             bind:value={draft}
             onkeydown={(e) => onKey(e, send)}
+            onpaste={onPaste}
             rows="2"
             maxlength="20000"
             spellcheck="false"
             placeholder="ASK ANYTHING. PASTE CODE, A DRAFT OR A DECISION…"
           ></textarea>
-          <button class="btn submit" type="submit" disabled={!draft.trim()}>
-            <span class="jp">提出</span><span class="ui">SUBMIT</span>
-          </button>
+          <div class="side">
+            <button class="btn submit" type="submit" disabled={!draft.trim() || reading > 0}>
+              <span class="jp">提出</span><span class="ui">SUBMIT</span>
+            </button>
+            <button type="button" class="attach mono" onclick={() => filePick?.click()} title="Attach text, code, PDF or images (or drop / paste them)">
+              添付 ATTACH
+            </button>
+            <input
+              bind:this={filePick}
+              type="file"
+              multiple
+              hidden
+              accept=".txt,.md,.csv,.json,.pdf,.png,.jpg,.jpeg,.webp,.gif,.py,.js,.ts,.tsx,.jsx,.rs,.go,.java,.c,.cpp,.h,.cs,.rb,.php,.sh,.sql,.yaml,.yml,.toml,.xml,.html,.css,.svelte,.diff,.patch,.log,text/*,image/*,application/pdf"
+              onchange={(e) => {
+                addFiles(e.currentTarget.files);
+                e.currentTarget.value = "";
+              }}
+            />
+          </div>
         </div>
+        {#if atts.length || reading || attErr}
+          <ul class="chips mono" aria-label="Attached files">
+            {#each atts as a (a.id)}
+              <li class={a.kind}>
+                <span>{a.kind === "image" ? "▣" : "⎘"} {a.name}</span>
+                <span class="sz">{fmtSize(a.size)}{a.note ? ` · ${a.note}` : ""}</span>
+                <button type="button" aria-label="Remove {a.name}" onclick={() => (atts = atts.filter((x) => x.id !== a.id))}>✕</button>
+              </li>
+            {/each}
+            {#if reading}<li class="busy">READING {reading} FILE{reading > 1 ? "S" : ""}…</li>{/if}
+            {#if attErr}<li class="err">{attErr}</li>{/if}
+          </ul>
+        {/if}
         <div class="pfoot mono">
           <span>{draft.length.toString().padStart(5, "0")}/20000</span>
           {#if !anyLinked()}
@@ -596,6 +684,71 @@
   .follow textarea::placeholder {
     font-family: var(--font-mono);
     text-shadow: none;
+  }
+  .console.drag {
+    outline: 2px dashed var(--amber);
+    outline-offset: 4px;
+  }
+  .side {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .attach {
+    background: #000;
+    border: 1px solid var(--amber-dim);
+    color: var(--amber);
+    font-size: 10px;
+    padding: 2px 4px;
+    white-space: nowrap;
+  }
+  .attach:hover,
+  .attach:focus-visible {
+    background: var(--amber);
+    color: #000;
+  }
+  .chips {
+    list-style: none;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin: 6px 0 0 22px;
+    padding: 0;
+    font-size: 11px;
+  }
+  .chips li {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    border: 1px solid var(--amber-dim);
+    padding: 1px 4px 1px 6px;
+    color: var(--amber-hot);
+    max-width: 100%;
+  }
+  .chips li.image {
+    border-color: var(--sky);
+  }
+  .chips .sz {
+    color: var(--amber-dim);
+    font-size: 10px;
+  }
+  .chips button {
+    background: none;
+    border: none;
+    color: var(--amber-dim);
+    font: inherit;
+    padding: 0 2px;
+  }
+  .chips button:hover,
+  .chips button:focus-visible {
+    color: var(--alert);
+  }
+  .chips .busy {
+    border-style: dashed;
+  }
+  .chips .err {
+    border-color: var(--alert);
+    color: var(--alert);
   }
   .why {
     list-style: none;

@@ -52,6 +52,8 @@ pub fn run() {
             store::store_set,
             store::store_delete,
             store::store_path,
+            store::audit_append,
+            store::audit_read,
             files::save_text_file,
             files::open_text_file,
             cli::cli_detect,
