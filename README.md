@@ -129,6 +129,12 @@ main screen), per-request API overrides can't escape it, and archive entries pas
 deleted at start-up. A policy file that exists but is invalid blocks all live runs until it is fixed, and
 the app shows why.
 
+## Sound
+
+MAGI plays short sound cues (start-up, proposal sent, thinking, vote lock-in, resolution, veto, deadlock alarm). The 音響 SOUND button in the top bar mutes them; volume (default 20 %) is in Settings. Calm mode keeps only sent, result and alert cues.
+
+The built-in tones are synthesised live with Web Audio; the repository contains no recorded audio. On desktop you can use your own clips: open Settings → SOUND → OPEN FOLDER and add one file per event named `boot`, `ready`, `submit`, `think` (loops), `stage`, `unit`, `lock`, `approve`, `reject`, `cancel`, `alarm` (loops), `click`, as `.mp3`, `.wav` or `.ogg`, then press RELOAD. Only use clips you have the right to use.
+
 ## Why Tauri 2 (not Electron)
 
 - **Size:** Tauri uses the OS webview, so installers are ~19 MB (mostly bundled fonts) instead of 100 MB+ with a bundled Chromium.

@@ -1,6 +1,6 @@
 [package]
 name = "magi-system"
-version = "0.7.1"
+version = "0.7.2"
 description = "MAGI System desktop shell"
 authors = ["MAGI System project"]
 license = "AGPL-3.0-or-later"

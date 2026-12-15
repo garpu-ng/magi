@@ -3,6 +3,7 @@
   import Takeover from "../components/Takeover.svelte";
   import type { TakeoverVariant } from "../lib/takeover";
   import KanjiHead from "../components/KanjiHead.svelte";
+  import { play, stopAlarm } from "../lib/sound";
 
   let active = $state<TakeoverVariant | null>(null);
   const VARIANTS: { id: TakeoverVariant; jp: string; note: string }[] = [
@@ -18,7 +19,14 @@
   <p class="mono note">SELECT A TAKEOVER. FLASHING IS LIMITED TO 2 HZ; CALM MODE STOPS ALL MOTION.</p>
   <div class="grid">
     {#each VARIANTS as v (v.id)}
-      <button class="v" onclick={() => (active = v.id)}>
+      <button
+        class="v"
+        onclick={() => {
+          active = v.id;
+          stopAlarm();
+          play(v.id === "refused" ? "reject" : "alarm");
+        }}
+      >
         <span class="jp">{v.jp}</span>
         <span class="display w">{v.id}</span>
         <span class="mono n">{v.note}</span>
@@ -26,7 +34,13 @@
     {/each}
   </div>
   {#if active}
-    <Takeover variant={active} onclose={() => (active = null)} />
+    <Takeover
+      variant={active}
+      onclose={() => {
+        active = null;
+        stopAlarm();
+      }}
+    />
   {/if}
 </div>
 

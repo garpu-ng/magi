@@ -33,3 +33,10 @@ src-tauri/gen/schemas
 test-results/
 playwright-report/
 no-updater.conf.json
+
+# Recorded audio never goes in the repo (sound packs stay local)
+*.mp3
+*.wav
+*.ogg
+*.m4a
+*.flac

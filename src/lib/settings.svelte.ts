@@ -28,6 +28,9 @@ export const settings = $state({
   /** Local OpenAI-compatible API (desktop only). */
   apiEnabled: load("magi.apiEnabled", false),
   apiPort: load("magi.apiPort", 7377),
+  /** Sound effects on/off and volume (0..1, default 20 %). */
+  sound: load("magi.sound", true),
+  volume: load("magi.volume", 0.2),
 });
 
 export function persistSettings() {
@@ -41,6 +44,8 @@ export function persistSettings() {
     localStorage.setItem("magi.answerLength", JSON.stringify(settings.answerLength));
     localStorage.setItem("magi.apiEnabled", JSON.stringify(settings.apiEnabled));
     localStorage.setItem("magi.apiPort", JSON.stringify(settings.apiPort));
+    localStorage.setItem("magi.sound", JSON.stringify(settings.sound));
+    localStorage.setItem("magi.volume", JSON.stringify(settings.volume));
   } catch {
     /* storage may be unavailable (private mode); ignore */
   }

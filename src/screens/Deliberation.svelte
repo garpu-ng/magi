@@ -17,6 +17,7 @@
   import { magi, submit, reset, cancel } from "../lib/deliberation.svelte";
   import { settings, persistSettings } from "../lib/settings.svelte";
   import { LENGTHS } from "../lib/engine";
+  import { stopAlarm } from "../lib/sound";
   function cycleLength() {
     settings.answerLength = LENGTHS[(LENGTHS.indexOf(settings.answerLength) + 1) % LENGTHS.length];
     persistSettings();
@@ -385,7 +386,10 @@
             const d = o.minority.find((m) => m.unit === u);
             return `${unitName(u)} ....... ${d ? d.reason.toUpperCase() : "ENDORSED"}`;
           })}
-      onclose={() => (dismissed = true)}
+      onclose={() => {
+        dismissed = true;
+        stopAlarm();
+      }}
     />
   {/if}
 </div>

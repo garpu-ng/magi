@@ -40,6 +40,17 @@ test("settings panel opens and toggles readable mode", async ({ page, errors }) 
   void errors;
 });
 
+test("sound: mute toggle in the nav, 20 % default, volume in settings", async ({ page, errors }) => {
+  await page.goto("/#/deliberation");
+  const tog = page.getByRole("button", { name: /SOUND 20%/ });
+  await expect(tog).toBeVisible();
+  await tog.click();
+  await expect(page.getByRole("button", { name: /MUTED/ })).toBeVisible();
+  await page.getByRole("button", { name: /SETTINGS/ }).click();
+  await expect(page.getByLabel("Volume")).toHaveValue("0.2");
+  void errors;
+});
+
 test("phone layout: every screen fits the width", async ({ page, errors }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   for (const s of ["deliberation", "archive", "councils", "connections", "status"]) {

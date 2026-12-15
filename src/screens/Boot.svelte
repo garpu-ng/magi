@@ -5,6 +5,9 @@
   import { settings } from "../lib/settings.svelte";
   import { hostInfo } from "../lib/platform";
   import { UNITS, UNIT_ORDER } from "../lib/script";
+  import { play } from "../lib/sound";
+
+  play("boot");
 
   let stage = $state<"term" | "cards" | "ready">("term");
   let host = $state("BROWSER");
@@ -32,7 +35,12 @@
   let timers: ReturnType<typeof setTimeout>[] = [];
   function termDone() {
     timers.push(setTimeout(() => (stage = "cards"), settings.calm ? 300 : 500));
-    timers.push(setTimeout(() => (stage = "ready"), settings.calm ? 900 : 3400));
+    timers.push(
+      setTimeout(() => {
+        stage = "ready";
+        play("ready");
+      }, settings.calm ? 900 : 3400),
+    );
     timers.push(setTimeout(() => go("deliberation"), settings.calm ? 1600 : 4800));
   }
   $effect(() => () => timers.forEach(clearTimeout));

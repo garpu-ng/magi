@@ -15,6 +15,7 @@ mod connections;
 mod files;
 mod http;
 mod policy;
+mod sounds;
 mod store;
 
 use serde::Serialize;
@@ -68,6 +69,9 @@ pub fn run() {
             cli::cli_detect,
             cli::cli_run,
             cli::cli_models,
+            sounds::sound_pack,
+            sounds::sound_read,
+            sounds::sound_open_dir,
         ])
         .run(tauri::generate_context!())
         .expect("error while running MAGI");

@@ -15,6 +15,8 @@
   import SettingsPanel from "./components/SettingsPanel.svelte";
   import Palette from "./components/Palette.svelte";
   import TitleBar from "./components/TitleBar.svelte";
+  import SoundFx from "./components/SoundFx.svelte";
+  import { initSound } from "./lib/soundfx.svelte";
   import { reset } from "./lib/deliberation.svelte";
   import { loadCouncils } from "./lib/councils.svelte";
   import { initApi, api } from "./lib/api.svelte";
@@ -27,6 +29,7 @@
     .then(() => Promise.all([loadCouncils().catch(() => {}), loadArchive().then(() => applyRetention(pol.policy?.retentionDays)).catch(() => {})]))
     .then(() => initApi())
     .catch(() => {});
+  initSound();
   let settingsOpen = $state(false);
   let paletteOpen = $state(false);
 
@@ -89,6 +92,7 @@
 
 <svelte:window bind:innerWidth={vw} bind:innerHeight={vh} onkeydown={onGlobalKey} />
 
+<SoundFx />
 {#if isDesktop}<TitleBar />{/if}
 <div class="viewport" class:layout-stack={stack} class:layout-stage={!stack} style:top="{chrome}px">
   <div
@@ -128,6 +132,9 @@
             API {api.active > 0 ? `● ${api.active}` : "○"}
           </button>
         {/if}
+        <button class="tog ui" class:on={settings.sound} aria-pressed={settings.sound} title="Sound effects on or off (volume in Settings)" onclick={() => (settings.sound = !settings.sound)}>
+          <span class="jp">音響</span> {settings.sound ? `SOUND ${Math.round(settings.volume * 100)}%` : "MUTED"}
+        </button>
         <button class="tog ui" aria-haspopup="dialog" title="Command palette (Ctrl+K)" onclick={() => (paletteOpen = true)}>
           <span class="jp">命令</span> CTRL+K
         </button>

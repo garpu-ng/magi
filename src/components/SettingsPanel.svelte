@@ -11,6 +11,8 @@
   import { api, startApi, stopApi, regenerateToken, apiAllowed } from "../lib/api.svelte";
   import { pol } from "../lib/policy.svelte";
   import { PROTOCOL_LABEL, RULE_LABEL } from "../lib/councils.svelte";
+  import { soundPack, reloadSoundPack, openSoundFolder } from "../lib/soundfx.svelte";
+  import { play, PACK_EVENTS } from "../lib/sound";
 
   const policyLines = $derived.by(() => {
     const p = pol.policy;
@@ -78,6 +80,27 @@
   <label class="row"><input type="checkbox" bind:checked={settings.calm} /> <b>CALM MODE</b> <span>NO FLICKER, STROBE, GLITCH OR TYPE-ON</span></label>
   <label class="row"><input type="checkbox" bind:checked={settings.readable} /> <b>READABLE MODE</b> <span>LARGER, PLAIN TEXT FOR LONG ANSWERS</span></label>
   <label class="row"><input type="checkbox" bind:checked={settings.clock} /> <b>ITERATION TIME</b> <span>SHOW HOW LONG THE COUNCIL THINKS</span></label>
+
+  <h3 class="ui">SOUND</h3>
+  <label class="row"><input type="checkbox" bind:checked={settings.sound} /> <b>SOUND EFFECTS</b> <span>CALM MODE KEEPS ONLY SENT, RESULT AND ALERT</span></label>
+  <label class="row">
+    <b>VOLUME</b>
+    <input type="range" min="0" max="1" step="0.05" bind:value={settings.volume} aria-label="Volume" />
+    <span>{Math.round(settings.volume * 100)}%</span>
+    <button class="mini" onclick={() => play("approve")}>TEST</button>
+  </label>
+  {#if isDesktop}
+    <div class="row">
+      <b>SOUND PACK</b>
+      <span>{soundPack.events.length ? `${soundPack.events.length}/${PACK_EVENTS.length} OWN CLIPS` : "BUILT-IN TONES"}</span>
+      <button class="mini" onclick={openSoundFolder}>OPEN FOLDER</button>
+      <button class="mini" onclick={reloadSoundPack}>RELOAD</button>
+    </div>
+    <p class="note mono">
+      PUT YOUR OWN CLIPS IN THE FOLDER, ONE PER EVENT: {PACK_EVENTS.join(", ").toUpperCase()} (.MP3 .WAV .OGG). MISSING EVENTS USE THE BUILT-IN TONES.
+      {#if soundPack.error}<br /><span class="err">{soundPack.error}</span>{/if}
+    </p>
+  {/if}
 
   <h3 class="ui">ANSWERS</h3>
   <div class="row">
@@ -264,6 +287,13 @@
     color: var(--amber-hot);
     font: inherit;
     padding: 1px 4px;
+  }
+  .err {
+    color: var(--alert);
+  }
+  input[type="range"] {
+    width: 160px;
+    accent-color: var(--magi-orange, #ff8a1c);
   }
   .mini {
     background: #000;
