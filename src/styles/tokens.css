@@ -33,7 +33,7 @@
   /* type */
   --titlebar-h: 30px;
   --font-display: "Archivo Variable", "Archivo", "Arial Narrow", sans-serif;
-  --font-jp-display: "Shippori Mincho B1", "Noto Serif JP", serif;
+  --font-jp-display: "Shippori Mincho B1", "Noto Sans JP Variable", "Noto Serif JP", serif;
   --font-jp-ui: "Noto Sans JP Variable", "Noto Sans JP", sans-serif;
   --font-mono: "JetBrains Mono Variable", "JetBrains Mono", "IBM Plex Mono", monospace;
   --font-seg: "DSEG7 Classic", monospace;

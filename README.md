@@ -165,6 +165,8 @@ Run the tests: `npm test` (unit + end-to-end). `node tests/mock-llm.mjs ok` star
 port 8787 for manual testing: add a custom OpenAI-compatible link to `http://localhost:8787/v1`.
 
 Stack: Svelte 5 + TypeScript + Vite 8, Tauri 2.13. Fonts (all OFL, bundled, no CDN): Archivo (condensed), Shippori Mincho B1, Noto Sans JP, JetBrains Mono, DSEG7 Classic.
+The Japanese display face is subset to the labels the app uses (`scripts/subset-display-font.py`, ~106 KB
+instead of ~12 MB); a unit test fails if a new label needs a kanji the subset lacks.
 
 ## Releasing an update
 
@@ -190,5 +192,4 @@ It is unsigned, so Windows SmartScreen asks "Run anyway" on first launch.
 ## Not yet done
 
 - Windows and macOS builds are unsigned: SmartScreen "Run anyway" / right-click → Open the first time.
-- Frameless window with a custom title strip (bible 10.5), sound.
-- Subset the Japanese fonts to shrink the bundle.
+- Sound (the bible keeps the app silent for now).
