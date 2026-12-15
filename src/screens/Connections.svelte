@@ -4,7 +4,7 @@
 -->
 <script lang="ts">
   import KanjiHead from "../components/KanjiHead.svelte";
-  import { PRESETS, presetById, type ProviderPreset } from "../lib/providers";
+  import { PRESETS, presetById, CLI_MODELS, type ProviderPreset } from "../lib/providers";
   import { pol } from "../lib/policy.svelte";
   import { connectionBlocked } from "../lib/policy";
   import { conns, refresh, saveConnection, deleteConnection, type Connection } from "../lib/connections.svelte";
@@ -109,6 +109,29 @@
     } catch (e) {
       testState[c.id] = `FAILED · ${String((e as Error).message ?? e).toUpperCase().slice(0, 160)}`;
     }
+  }
+
+  // Subscription CLIs: load their model list at once (built-in list, plus what the CLI reports).
+  $effect(() => {
+    for (const c of conns.list) {
+      if (c.api === "cli" && !models[c.id]) {
+        models[c.id] = [];
+        listModels(c)
+          .then((m) => (models[c.id] = m))
+          .catch(() => {});
+      }
+    }
+  });
+  const cliLabel = (cli: string, id: string) => CLI_MODELS[cli]?.find((m) => m.id === id)?.label ?? id.toUpperCase();
+  let typing = $state<Record<string, boolean>>({});
+  function pickCliModel(u: UnitId, v: string) {
+    if (v === "__other") {
+      typing[u] = true;
+      return;
+    }
+    typing[u] = false;
+    units[u].model = v;
+    persistUnits();
   }
 
   let unitTest = $state<Record<string, string>>({});
@@ -256,17 +279,25 @@
           </label>
           <label class="f">
             <span class="ui">MODEL</span>
-            <input
-              bind:value={cfg.model}
-              onchange={persistUnits}
-              list="models-{u}"
-              spellcheck="false"
-              placeholder={c ? (presetOf(c).modelHint ?? (c.api === "cli" ? "CLI DEFAULT" : "PRESS TEST ON THE LINK TO LIST MODELS")) : ""}
-              disabled={!c}
-            />
-            <datalist id="models-{u}">
-              {#each models[cfg.connectionId] ?? [] as m (m)}<option value={m}></option>{/each}
-            </datalist>
+            {#if c?.api === "cli" && !typing[u] && (!cfg.model || (models[c.id] ?? []).includes(cfg.model))}
+              <select value={cfg.model} onchange={(e) => pickCliModel(u, e.currentTarget.value)} aria-label="Model for {UNITS[u].name}">
+                <option value="">CLI DEFAULT</option>
+                {#each models[c.id] ?? [] as m (m)}<option value={m}>{cliLabel(c.baseUrl, m)}</option>{/each}
+                <option value="__other">OTHER… (TYPE A MODEL NAME)</option>
+              </select>
+            {:else}
+              <input
+                bind:value={cfg.model}
+                onchange={persistUnits}
+                list="models-{u}"
+                spellcheck="false"
+                placeholder={c ? (presetOf(c).modelHint ?? (c.api === "cli" ? "CLI DEFAULT" : "PRESS TEST ON THE LINK TO LIST MODELS")) : ""}
+                disabled={!c}
+              />
+              <datalist id="models-{u}">
+                {#each models[cfg.connectionId] ?? [] as m (m)}<option value={m}></option>{/each}
+              </datalist>
+            {/if}
           </label>
         </div>
         <div class="uactions">

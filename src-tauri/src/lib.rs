@@ -67,6 +67,7 @@ pub fn run() {
             files::open_text_file,
             cli::cli_detect,
             cli::cli_run,
+            cli::cli_models,
         ])
         .run(tauri::generate_context!())
         .expect("error while running MAGI");

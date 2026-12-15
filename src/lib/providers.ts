@@ -38,3 +38,40 @@ export const PRESETS: ProviderPreset[] = [
 ];
 
 export const presetById = (id: string) => PRESETS.find((p) => p.id === id) ?? PRESETS[PRESETS.length - 1];
+
+/**
+ * Models each subscription CLI accepts with --model, for the dropdown (checked December 2026).
+ * "" = the CLI's own default. Gemini CLI can also report its list live (cli_models).
+ */
+export const CLI_MODELS: Record<string, { id: string; label: string }[]> = {
+  codex: [
+    { id: "gpt-6.2-sol", label: "GPT-6.2 SOL · EVERYDAY (CODEX DEFAULT)" },
+    { id: "gpt-6.2-astra", label: "GPT-6.2 ASTRA · MOST CAPABLE" },
+    { id: "gpt-6.1-terra", label: "GPT-6.1 TERRA · FAST" },
+    { id: "gpt-6.1-sol", label: "GPT-6.1 SOL · PREVIOUS EVERYDAY" },
+    { id: "gpt-6-astra", label: "GPT-6 ASTRA · PREVIOUS FLAGSHIP" },
+    { id: "gpt-6-luna", label: "GPT-6 LUNA · MOST EFFICIENT" },
+  ],
+  claude: [
+    { id: "opus", label: "OPUS · LATEST (OPUS 5.5)" },
+    { id: "sonnet", label: "SONNET · LATEST (SONNET 5.5)" },
+    { id: "haiku", label: "HAIKU · LATEST (HAIKU 5.5)" },
+    { id: "fable", label: "FABLE · LATEST (FABLE 5.2), IF YOUR PLAN HAS IT" },
+    { id: "claude-opus-5-5", label: "CLAUDE OPUS 5.5" },
+    { id: "claude-sonnet-5-5", label: "CLAUDE SONNET 5.5" },
+    { id: "claude-haiku-5-5", label: "CLAUDE HAIKU 5.5" },
+    { id: "claude-fable-5-2", label: "CLAUDE FABLE 5.2" },
+    { id: "claude-opus-5", label: "CLAUDE OPUS 5" },
+    { id: "claude-sonnet-5", label: "CLAUDE SONNET 5" },
+  ],
+  gemini: [
+    { id: "auto", label: "AUTO · GEMINI CLI DEFAULT" },
+    { id: "pro", label: "PRO · LATEST PRO" },
+    { id: "flash", label: "FLASH · LATEST FLASH" },
+    { id: "flash-lite", label: "FLASH-LITE" },
+    { id: "gemini-3-pro-preview", label: "GEMINI 3 PRO (PREVIEW)" },
+    { id: "gemini-2.5-pro", label: "GEMINI 2.5 PRO" },
+    { id: "gemini-2.5-flash", label: "GEMINI 2.5 FLASH" },
+    { id: "gemini-2.5-flash-lite", label: "GEMINI 2.5 FLASH-LITE" },
+  ],
+};

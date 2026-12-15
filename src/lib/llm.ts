@@ -4,6 +4,8 @@
  */
 import { cliRun, connHttp, connStream, type Connection } from "./connections.svelte";
 import { SseParser, StreamDecoder, type Usage } from "./sse";
+import { isDesktop } from "./platform";
+import { CLI_MODELS } from "./providers";
 
 export type { Usage } from "./sse";
 
@@ -265,8 +267,19 @@ export async function ping(c: Connection, model: string, signal?: AbortSignal) {
   return r.text;
 }
 
+/** The CLI's own list where it reports one (merged first), then the built-in list. */
+export async function cliModelList(cli: string): Promise<string[]> {
+  let live: string[] = [];
+  if (isDesktop) {
+    const { invoke } = await import("@tauri-apps/api/core");
+    live = await invoke<string[]>("cli_models", { id: cli }).catch(() => []);
+  }
+  const known = (CLI_MODELS[cli] ?? []).map((m) => m.id);
+  return [...new Set([...known, ...live])];
+}
+
 export async function listModels(c: Connection): Promise<string[]> {
-  if (c.api === "cli") return [];
+  if (c.api === "cli") return cliModelList(c.baseUrl);
   const headers: Record<string, string> = c.api === "anthropic" ? { "anthropic-version": "2023-06-01" } : {};
   const path = c.api === "anthropic" ? "/models?limit=100" : c.api === "gemini" ? "/models?pageSize=200" : "/models";
   const r = await connHttp(c, "GET", path, undefined, headers);

@@ -66,6 +66,27 @@ pub struct CliResult {
     code: i32,
 }
 
+/// Models the installed CLI reports itself, where it can (Gemini CLI 0.67+: `gemini models -o json`).
+/// Empty when the CLI can't list them; the UI then shows its built-in list.
+#[tauri::command]
+pub async fn cli_models(id: String) -> Vec<String> {
+    if id != "gemini" {
+        return vec![];
+    }
+    let Some(exe) = locate("gemini") else { return vec![] };
+    let mut cmd = Command::new(exe);
+    cmd.args(["models", "-o", "json"]).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).kill_on_drop(true);
+    let Ok(Ok(out)) = tokio::time::timeout(Duration::from_secs(20), cmd.output()).await else { return vec![] };
+    let text = String::from_utf8_lossy(&out.stdout);
+    let start = text.find('[').unwrap_or(0);
+    let Ok(serde_json::Value::Array(items)) = serde_json::from_str::<serde_json::Value>(&text[start..]) else { return vec![] };
+    items
+        .iter()
+        .filter_map(|m| m.get("modelId").or_else(|| m.get("id")).and_then(|v| v.as_str()).map(|s| s.trim_start_matches("models/").to_string()))
+        .filter(|s| !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || "-._:/".contains(c)))
+        .collect()
+}
+
 #[tauri::command]
 pub async fn cli_run(
     app: tauri::AppHandle,
