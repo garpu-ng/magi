@@ -6,7 +6,8 @@
   import { readAudit, toCsv } from "../lib/audit";
   import { saveText, stamp } from "../lib/files";
   import { fmtUsd } from "../lib/pricing";
-  import { isDesktop } from "../lib/platform";
+  import { isDesktop, openExternal } from "../lib/platform";
+  const SOURCE = "https://github.com/garpu-ng/magi";
   import { api, startApi, stopApi, regenerateToken, apiAllowed } from "../lib/api.svelte";
   import { pol } from "../lib/policy.svelte";
   import { PROTOCOL_LABEL, RULE_LABEL } from "../lib/councils.svelte";
@@ -148,6 +149,9 @@
   </div>
 
   <p class="where mono">DATA IS STORED ONLY ON THIS MACHINE: {where}</p>
+  <p class="where mono">
+    FREE SOFTWARE UNDER THE GNU AGPL V3 · <a href={SOURCE} target="_blank" rel="noreferrer" onclick={(e) => openExternal(e, SOURCE)}>SOURCE CODE ↗</a> · UNOFFICIAL FAN WORK, NOT AFFILIATED WITH THE OWNERS OF EVANGELION
+  </p>
 </div>
 
 <style>
@@ -269,6 +273,9 @@
     font-size: 10px;
     color: var(--amber-deep);
     margin: 2px 0 0;
+  }
+  .where a {
+    color: var(--amber);
   }
   .where {
     margin: 12px 0 0;

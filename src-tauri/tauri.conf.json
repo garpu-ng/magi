@@ -41,7 +41,9 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
-    "createUpdaterArtifacts": true
+    "createUpdaterArtifacts": true,
+    "license": "AGPL-3.0-or-later",
+    "copyright": "MAGI System contributors. Free software under the GNU AGPL v3 or later."
   },
   "plugins": {
     "updater": {

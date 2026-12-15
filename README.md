@@ -4,6 +4,14 @@ One web UI that runs in any browser (laptop, phone, TV) and as a desktop app on 
 The look follows the [design bible](docs/design/DESIGN_BIBLE.md). This is an original interface in the spirit of the
 MAGI from Neon Genesis Evangelion; it ships no show assets.
 
+**Free and open source** under the [GNU AGPL v3 or later](LICENSE): use it, study it, change it and share it, at no cost.
+If you run a modified version for others over a network, you must offer them its source too.
+
+> **Unofficial fan work.** MAGI System is a free, non-commercial fan project. It is not affiliated with, endorsed by
+> or connected to khara, Inc., GAINAX or any other rights holder of *Neon Genesis Evangelion*. "Evangelion"
+> and related names are trademarks of their respective owners. No artwork, logos, footage, audio or fonts from the
+> show are included; all visuals are drawn from scratch and all fonts are open-licensed.
+
 **Download:** [latest release](https://github.com/garpu-ng/magi/releases/latest) (Windows `-setup.exe`, macOS `.dmg`, Linux `.AppImage` / `.deb`).
 The desktop app updates itself: it checks for a new release on start, and the version plate top-right opens the update panel.
 
@@ -188,6 +196,15 @@ npx tauri build --target x86_64-pc-windows-gnu --bundles nsis
 ```
 
 It is unsigned, so Windows SmartScreen asks "Run anyway" on first launch.
+
+## Licence
+
+MAGI System is free software: you can redistribute it and/or modify it under the terms of the GNU Affero General
+Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option)
+any later version. It is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; see [LICENSE](LICENSE).
+
+Bundled fonts keep their own SIL Open Font License 1.1 (Archivo, Shippori Mincho B1, Noto Sans JP, JetBrains Mono,
+DSEG7 Classic). You use your own AI accounts and keys: their providers' terms apply to what you send them.
 
 ## Not yet done
 

@@ -1,8 +1,10 @@
 [package]
 name = "magi-system"
-version = "0.6.0"
+version = "0.7.0"
 description = "MAGI System desktop shell"
 authors = ["MAGI System project"]
+license = "AGPL-3.0-or-later"
+repository = "https://github.com/garpu-ng/magi"
 edition = "2024"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
