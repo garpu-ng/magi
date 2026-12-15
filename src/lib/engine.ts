@@ -152,6 +152,9 @@ export interface Hooks {
   text?(u: UnitId, kind: RoundKind, text: string): void;
   entry?(e: Entry): void;
   retry?(u: UnitId, kind: RoundKind, attempt: number, waitMs: number, message: string): void;
+  /** Called after a stage ends, before the next one starts (and before the result): the UI
+   *  waits here so the last brain's colour change can be seen. */
+  between?(): Promise<void>;
   /** The anonymous letters, fixed after the answer round. */
   letters?(letters: Partial<Record<UnitId, string>>): void;
 }
@@ -318,7 +321,7 @@ OBJECTIONS RAISED:
 ${objections.length ? objections.map((s) => `- ${s}`).join("\n") : "- (none)"}
 
 Speak the final resolution as the MAGI: one being, in the first person plural ("We conclude…", "We select…", "We approve, on one condition…"). Keep the adopted answer's position and substance. Fold in any objection that is valid and improves it; ignore the rest.
-Begin with one bold line that states the resolution itself: the answer, the option selected, the approval or rejection, or the directive. Then only what the person needs. Do not name the brains, the votes or this process, and do not ask the person anything.
+Begin with ONE bold sentence that is a complete answer on its own: someone who reads only that sentence knows the resolution (the answer, the option selected, the approval or rejection, or the directive) and its key condition. Put it alone on the first line. Then a blank line, then the details the person needs. Do not name the brains, the votes or this process, and do not ask the person anything.
 Length ${LENGTH_SPEC[len].final}`;
 }
 
@@ -499,7 +502,11 @@ export async function deliberate(input: DeliberateInput): Promise<DeliberationRe
   const debateRounds = rules.protocol === "deep" ? 2 : rules.protocol === "debate" ? 1 : 0;
   const totalStages = 1 + debateRounds * 2 + 1 + (rules.synthesis ? 1 : 0);
   let stageIndex = 0;
-  const stage = (kind: RoundKind, round: number) => hooks.stage?.(kind, round, ++stageIndex, totalStages);
+  const stage = async (kind: RoundKind, round: number) => {
+    if (stageIndex > 0) await hooks.between?.();
+    if (signal.aborted) throw new Cancelled();
+    hooks.stage?.(kind, round, ++stageIndex, totalStages);
+  };
   const overBudget = () => rules.budgetUsd != null && (rec.cost ?? 0) >= rules.budgetUsd;
   const context = contextMessages(history);
 
@@ -546,7 +553,7 @@ export async function deliberate(input: DeliberateInput): Promise<DeliberationRe
 
   try {
     /* ANSWER */
-    stage("answer", 1);
+    await stage("answer", 1);
     await Promise.all(
       units.map(async (u) => {
         const text = await run(u, "answer", 1, answerPrompt(proposal, len), true);
@@ -581,7 +588,7 @@ export async function deliberate(input: DeliberateInput): Promise<DeliberationRe
         budgetStop = true;
         break;
       }
-      stage("critique", round);
+      await stage("critique", round);
       const received = new Map<UnitId, string[]>();
       const roundUnits = active();
       await Promise.all(
@@ -606,7 +613,7 @@ export async function deliberate(input: DeliberateInput): Promise<DeliberationRe
         break;
       }
 
-      stage("revise", round);
+      await stage("revise", round);
       await Promise.all(
         roundUnits.map(async (u) => {
           const text = await run(u, "revise", round, revisePrompt(proposal, rec.positions[u.id]!, received.get(u.id) ?? [], len), true);
@@ -620,7 +627,7 @@ export async function deliberate(input: DeliberateInput): Promise<DeliberationRe
     }
 
     /* VOTE (always runs: it is cheap and needed for any verdict) */
-    stage("vote", 1);
+    await stage("vote", 1);
     const voters = active();
     const candidates = voters
       .map((u) => ({ letter: rec.letters[u.id]!, text: rec.positions[u.id]!.answer! }))
@@ -643,6 +650,8 @@ export async function deliberate(input: DeliberateInput): Promise<DeliberationRe
       .map(([unit, b]) => ({ unit, reason: b.veto! }));
     const note = budgetStop ? `${t.note} · BUDGET REACHED, DEBATE SHORTENED` : t.note;
 
+    await hooks.between?.();
+    if (signal.aborted) throw new Cancelled();
     if (t.verdict !== "approve" || !t.winner) {
       return finish({ verdict: t.verdict, note, veto, minority: dissent(rec, null, []) });
     }
@@ -651,7 +660,7 @@ export async function deliberate(input: DeliberateInput): Promise<DeliberationRe
     let final = rec.positions[t.winner]!.answer!;
     const author = byId.get(t.winner)!;
     if (rules.synthesis && !overBudget()) {
-      stage("synthesis", 1);
+      await stage("synthesis", 1);
       const support = t.backers.map((u) => rec.ballots[u]?.reason).filter((s): s is string => !!s);
       const objections = [
         ...(Object.entries(rec.ballots) as [UnitId, Ballot][]).filter(([u]) => !t.backers.includes(u)).map(([, b]) => b.reason),
@@ -660,6 +669,7 @@ export async function deliberate(input: DeliberateInput): Promise<DeliberationRe
       const text = await run(author, "synthesis", 1, synthesisPrompt(proposal, final, support, objections, len), false);
       if (signal.aborted) throw new Cancelled();
       if (text?.trim()) final = text.trim();
+      await hooks.between?.();
     }
     return finish({
       verdict: "approve",

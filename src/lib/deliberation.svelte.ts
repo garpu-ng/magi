@@ -98,7 +98,12 @@ export const magi = $state({
   history: [] as Turn[],
   turn: 1,
   saveError: "",
+  /** Bumped when the deliberation moves to the next stage (drives the phase-change effect). */
+  shift: 0,
 });
+
+/** Hold between stages so the last brain's colour change (and its sound) can be seen. */
+export const STAGE_HOLD_MS = 1000;
 
 const STAGE_TXT: Record<RoundKind, string> = {
   answer: "ANSWER",
@@ -223,8 +228,16 @@ export async function submit(proposal: string, opts: { followUp?: boolean; attac
     rules,
     signal: ctl.signal,
     hooks: {
+      between: () =>
+        new Promise<void>((done) => {
+          if (id !== runId || !ctl) return done();
+          const sig = ctl.signal;
+          const t = setTimeout(done, STAGE_HOLD_MS);
+          sig.addEventListener("abort", () => (clearTimeout(t), done()), { once: true });
+        }),
       stage: (kind, round, index, total) => {
         if (id !== runId) return;
+        if (index > 1) magi.shift++;
         magi.stage = { kind, round, index, total };
         magi.step = `STAGE ${index}/${total} · ${STAGE_TXT[kind]}${kind === "critique" || kind === "revise" ? ` ${round}` : ""}`;
       },

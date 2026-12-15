@@ -15,6 +15,7 @@
     selectable = false,
     fragments = {},
     locked = {},
+    pulse = false,
   }: {
     units: Record<UnitId, UnitState>;
     onselect?: (u: UnitId) => void;
@@ -23,6 +24,8 @@
     fragments?: Partial<Record<UnitId, string>>;
     /** Brains whose vote just locked in (one flash). */
     locked?: Partial<Record<UnitId, boolean>>;
+    /** Finished (green) brains breathe slowly while the resolution is open. */
+    pulse?: boolean;
   } = $props();
   const clip = (t: string, n: number) => (t.length > n ? t.slice(0, n - 1) + "…" : t);
   const FRAG_MAX: Record<UnitId, number> = { balthasar: 26, casper: 30, melchior: 30 };
@@ -48,7 +51,7 @@
   const ids: UnitId[] = ["balthasar", "casper", "melchior"];
 </script>
 
-<svg class="tricore" viewBox="0 0 640 414" role="group" aria-label="MAGI units">
+<svg class="tricore" class:pulse viewBox="0 0 640 414" role="group" aria-label="MAGI units">
   <defs>
     <pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
       <rect width="6" height="6" fill="#000" />
@@ -183,6 +186,20 @@
   .reject .fill {
     fill: var(--magi-green);
     filter: drop-shadow(0 0 10px rgb(82 242 154 / 0.45));
+  }
+  /* resolved: the green brains breathe, about 0.6 Hz (well under the 3 Hz flash limit) */
+  .pulse .approve .fill,
+  .pulse .done .fill,
+  .pulse .reject .fill {
+    animation: breathe 1.6s ease-in-out infinite;
+    animation-delay: var(--phase);
+  }
+  @keyframes breathe {
+    0%, 100% { fill-opacity: 1; }
+    50% { fill-opacity: 0.35; }
+  }
+  :global(:root.calm) .pulse .fill {
+    animation: none;
   }
   .none .fill {
     fill: var(--sky);

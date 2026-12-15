@@ -5,6 +5,7 @@ test("demo mode resolves 2–1 with a minority report and saves to the archive",
   await ask(page, "Should we adopt the four-day week?");
   await expect(page.locator(".stagebar")).toBeVisible();
   await expect(page.locator(".vword")).toHaveText("APPROVED", { timeout: 20_000 });
+  await page.getByRole("button", { name: /FULL RESOLUTION/ }).click();
   await expect(page.getByText(/INTERNAL CONFLICT/)).toBeVisible();
   await expect(page.locator(".mrow")).toContainText("CASPER·3");
   await page.locator(".acts").getByRole("button", { name: /ARCHIVE/ }).click();
@@ -18,6 +19,10 @@ test("live debate: answer, critique, revise, vote, synthesis; tokens and cost sh
   await expect(page.locator(".stagebar")).toBeVisible();
   await expect(page.locator(".segs li")).toHaveCount(5);
   await expect(page.locator(".vword")).toHaveText("MAJORITY", { timeout: 30_000 });
+  // only the lead sentence shows until the operator opens the full resolution
+  await expect(page.locator(".lead")).toHaveText("Ship on Tuesday after the load test passes.");
+  await expect(page.locator(".vbody")).not.toContainText("Dana owns the rollback");
+  await page.getByRole("button", { name: /FULL RESOLUTION/ }).click();
   await expect(page.locator(".vbody")).toContainText("Dana owns the rollback");
   await expect(page.locator(".vbody table")).toBeVisible();
   await expect(page.locator(".vmeta")).toContainText("TOK");

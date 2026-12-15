@@ -18,6 +18,7 @@
   import { settings, persistSettings } from "../lib/settings.svelte";
   import { LENGTHS } from "../lib/engine";
   import { stopAlarm } from "../lib/sound";
+  import { splitLead } from "../lib/lead";
   function cycleLength() {
     settings.answerLength = LENGTHS[(LENGTHS.indexOf(settings.answerLength) + 1) % LENGTHS.length];
     persistSettings();
@@ -81,6 +82,14 @@
   const effective = $derived(applyRules(council.rules, pol.policy));
   const live = $derived(magi.phase === "idle" ? anyLinked() : magi.mode === "LIVE");
   const o = $derived(magi.record?.outcome);
+  const lead = $derived(o?.final ? splitLead(o.final) : null);
+  /** The full resolution is behind a button; the lead sentence stands alone. */
+  let full = $state(false);
+  $effect(() => {
+    if (magi.phase !== "resolved") full = false;
+  });
+  const STAGE_NAME: Record<string, string> = { answer: "ANSWER", critique: "CRITIQUE", revise: "REVISE", vote: "CROSS-VOTE", synthesis: "SYNTHESIS" };
+  const STAGE_JP: Record<string, string> = { answer: "回答", critique: "批判", revise: "修正", vote: "相互投票", synthesis: "統合" };
 
   const stamp = $derived.by(() => {
     if (magi.phase === "deliberating") return { jp: "審議中", en: "DELIBERATING", tone: "red" as const, blink: true };
@@ -162,7 +171,7 @@
 
 <svelte:window onkeydown={onWindowKey} />
 
-<div class="delib" class:resolved={magi.phase === "resolved"} class:busy={magi.phase === "deliberating"}>
+<div class="delib" class:resolved={magi.phase === "resolved"} class:full class:busy={magi.phase === "deliberating"}>
   <div class="head-l">
     <KanjiHead jp="提訴" en="PROPOSAL" size={38} />
     <div class="meta mono">
@@ -197,7 +206,19 @@
       onselect={(u) => (open = u)}
       fragments={magi.phase === "deliberating" ? Object.fromEntries(UNIT_ORDER.map((u) => [u, magi.live[u].fragment])) : {}}
       locked={Object.fromEntries(UNIT_ORDER.map((u) => [u, magi.live[u].locked]))}
+      pulse={magi.phase === "resolved"}
     />
+    {#key magi.shift}
+      {#if magi.phase === "deliberating" && magi.shift > 0 && magi.stage}
+        <div class="shift" aria-hidden="true">
+          <div class="sweep"></div>
+          <div class="shiftlabel">
+            <span class="sjp">{STAGE_JP[magi.stage.kind]}</span>
+            <span class="sen ui">STAGE {magi.stage.index}/{magi.stage.total} · {STAGE_NAME[magi.stage.kind]}</span>
+          </div>
+        </div>
+      {/if}
+    {/key}
   </div>
 
   <div class="votes">
@@ -255,7 +276,12 @@
           {#if magi.record.attachments?.length}
             <div class="q mono">⎘ {magi.record.attachments.map((a) => a.name).join(" · ")}</div>
           {/if}
-          {#if o.final}
+          {#if o.final && lead && !full}
+            <p class="lead">{lead.lead}</p>
+            {#if lead.rest || o.minority.length}
+              <button class="mini more" onclick={() => (full = true)}>全文 FULL RESOLUTION ▾</button>
+            {/if}
+          {:else if o.final}
             <Markdown text={o.final} />
           {:else if magi.verdict === "cancelled"}
             <p class="mono dim">{magi.resolution?.body}</p>
@@ -266,7 +292,7 @@
               {/each}
             </ul>
           {/if}
-          {#if o.verdict === "approve" && o.minority.length}
+          {#if o.verdict === "approve" && o.minority.length && full}
             <div class="minority">
               <div class="mh ui"><span class="jp">内部葛藤</span> INTERNAL CONFLICT · {o.tally}</div>
               {#each o.minority as d (d.unit)}
@@ -277,7 +303,10 @@
               {/each}
             </div>
           {/if}
-          {#if o.final}<div class="eot mono">— END OF RESOLUTION · {o.backers.length}/3 AGREE —</div>{/if}
+          {#if o.final && full}
+            <button class="mini more" onclick={() => (full = false)}>要約 LEAD ONLY ▴</button>
+            <div class="eot mono">— END OF RESOLUTION · {o.backers.length}/3 AGREE —</div>
+          {/if}
         </div>
         <div class="vfoot">
           <div class="acts">
@@ -664,14 +693,91 @@
     text-overflow: ellipsis;
     text-transform: uppercase;
   }
-  .delib.resolved {
-    grid-template-rows: auto minmax(0, 0.5fr) auto minmax(0, 1.5fr);
-  }
+  /* resolved: the brains move up into the free space between the two headers */
   .delib.resolved .core {
-    margin-top: -40px;
+    margin-top: -200px;
   }
-  .delib.resolved .core :global(svg) {
-    max-width: 420px;
+  /* full resolution open: the answer gets the room, the brains stay readable */
+  .delib.resolved.full {
+    grid-template-rows: auto minmax(0, 0.6fr) auto minmax(0, 1.4fr);
+  }
+  .delib.resolved.full .core {
+    margin-top: -170px;
+  }
+  .delib.resolved.full .core :global(svg) {
+    max-width: 540px;
+  }
+  .lead {
+    margin: 10px 0 12px;
+    font-size: 22px;
+    line-height: 1.35;
+    font-weight: 700;
+    color: var(--magi-green);
+    text-shadow: 0 0 8px rgb(82 242 154 / 0.35);
+  }
+  .more {
+    margin: 4px 0 8px;
+  }
+  .core {
+    position: relative;
+  }
+  .shift {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    overflow: hidden;
+  }
+  .sweep {
+    position: absolute;
+    left: 10%;
+    right: 10%;
+    height: 3px;
+    top: 0;
+    background: var(--amber-hot);
+    box-shadow: 0 0 18px 6px rgb(255 160 40 / 0.45);
+    animation: sweep 0.8s ease-in forwards;
+  }
+  @keyframes sweep {
+    from { transform: translateY(0); opacity: 1; }
+    to { transform: translateY(420px); opacity: 0; }
+  }
+  .shiftlabel {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 38%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    animation: shiftin 1.6s ease-out forwards;
+  }
+  .sjp {
+    font-family: var(--font-display, serif);
+    font-size: 44px;
+    color: var(--amber-hot);
+    text-shadow: var(--glow-amber);
+    background: rgb(0 0 0 / 0.65);
+    padding: 0 14px;
+  }
+  .sen {
+    font-size: 13px;
+    letter-spacing: 0.08em;
+    color: var(--amber-hot);
+    background: rgb(0 0 0 / 0.65);
+    padding: 2px 10px;
+  }
+  @keyframes shiftin {
+    0% { opacity: 0; transform: scaleY(0.2); }
+    15% { opacity: 1; transform: scaleY(1); }
+    70% { opacity: 1; }
+    100% { opacity: 0; }
+  }
+  :global(:root.calm) .sweep { display: none; }
+  :global(:root.calm) .shiftlabel { animation: shiftfade 1.6s ease-out forwards; }
+  @keyframes shiftfade {
+    0%, 70% { opacity: 1; }
+    100% { opacity: 0; }
   }
   .delib.resolved .console {
     min-height: 0;
@@ -935,10 +1041,12 @@
   :global(.layout-stack) .vbody {
     max-height: none;
   }
-  :global(.layout-stack) .delib.resolved {
+  :global(.layout-stack) .delib.resolved,
+  :global(.layout-stack) .delib.resolved.full {
     grid-template-rows: auto auto auto auto;
   }
-  :global(.layout-stack) .delib.resolved .core :global(svg) {
+  :global(.layout-stack) .delib.resolved .core :global(svg),
+  :global(.layout-stack) .delib.resolved.full .core :global(svg) {
     max-width: 100%;
   }
   :global(.layout-stack) .vmeta {

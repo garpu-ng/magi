@@ -45,6 +45,8 @@ jobs:
       - uses: swatinem/rust-cache@v2
         with:
           workspaces: "./src-tauri -> target"
+          # one cache per target, so the two macOS builds don't overwrite each other's
+          key: ${{ matrix.platform }}-${{ matrix.args }}
       - run: npm ci
       - name: Release notes and signing mode
         id: prep
