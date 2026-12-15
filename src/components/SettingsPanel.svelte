@@ -92,12 +92,12 @@
   {#if isDesktop}
     <div class="row">
       <b>SOUND PACK</b>
-      <span>{soundPack.events.length ? `${soundPack.events.length}/${PACK_EVENTS.length} OWN CLIPS` : "BUILT-IN TONES"}</span>
+      <span>{soundPack.own.length ? `${soundPack.own.length}/${PACK_EVENTS.length} OWN CLIPS` : "MAGI CLIPS"}</span>
       <button class="mini" onclick={openSoundFolder}>OPEN FOLDER</button>
       <button class="mini" onclick={reloadSoundPack}>RELOAD</button>
     </div>
     <p class="note mono">
-      PUT YOUR OWN CLIPS IN THE FOLDER, ONE PER EVENT: {PACK_EVENTS.join(", ").toUpperCase()} (.MP3 .WAV .OGG). MISSING EVENTS USE THE BUILT-IN TONES.
+      PUT YOUR OWN CLIPS IN THE FOLDER, ONE PER EVENT: {PACK_EVENTS.join(", ").toUpperCase()} (.MP3 .WAV .OGG). YOUR FILES REPLACE THE BUILT-IN MAGI CLIPS.
       {#if soundPack.error}<br /><span class="err">{soundPack.error}</span>{/if}
     </p>
   {/if}

@@ -133,7 +133,7 @@ the app shows why.
 
 MAGI plays short sound cues (start-up, proposal sent, thinking, vote lock-in, resolution, veto, deadlock alarm). The 音響 SOUND button in the top bar mutes them; volume (default 20 %) is in Settings. Calm mode keeps only sent, result and alert cues.
 
-The built-in tones are synthesised live with Web Audio; the repository contains no recorded audio. On desktop you can use your own clips: open Settings → SOUND → OPEN FOLDER and add one file per event named `boot`, `ready`, `submit`, `think` (loops), `stage`, `unit`, `lock`, `approve`, `reject`, `cancel`, `alarm` (loops), `click`, as `.mp3`, `.wav` or `.ogg`, then press RELOAD. Only use clips you have the right to use.
+The app ships a set of short clips (`src/assets/sounds/`) cut from the fan-made "Neon Genesis Evangelion - Sound Redesign - UI and Alerts" video (YouTube G29_YdqecHw); they belong to their creators and are included as part of this unofficial, non-commercial fan work, not under the AGPL. If you are a rights holder and want them removed, open an issue and they will be replaced. Any event without a clip falls back to tones synthesised live with Web Audio. On desktop you can use your own clips: open Settings → SOUND → OPEN FOLDER and add one file per event named `boot`, `ready`, `submit`, `think` (loops), `stage`, `unit`, `lock`, `approve`, `reject`, `cancel`, `alarm` (loops), `click`, as `.mp3`, `.wav` or `.ogg`, then press RELOAD. Only use clips you have the right to use.
 
 ## Why Tauri 2 (not Electron)
 

@@ -34,9 +34,10 @@ test-results/
 playwright-report/
 no-updater.conf.json
 
-# Recorded audio never goes in the repo (sound packs stay local)
+# Recorded audio stays out of the repo, except the bundled MAGI clips
 *.mp3
 *.wav
 *.ogg
 *.m4a
 *.flac
+!src/assets/sounds/*.mp3

@@ -6,8 +6,19 @@
   import { hostInfo } from "../lib/platform";
   import { UNITS, UNIT_ORDER } from "../lib/script";
   import { play } from "../lib/sound";
+  import { soundPack } from "../lib/soundfx.svelte";
 
-  play("boot");
+  // start-up sound once the clips are decoded (or right away if that is slow)
+  let booted = false;
+  const bootSound = () => {
+    if (booted) return;
+    booted = true;
+    play("boot");
+  };
+  $effect(() => {
+    if (soundPack.loaded) bootSound();
+  });
+  setTimeout(bootSound, 1200);
 
   let stage = $state<"term" | "cards" | "ready">("term");
   let host = $state("BROWSER");
