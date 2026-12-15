@@ -1,0 +1,20 @@
+{
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "MAGI SYSTEM",
+        "width": 1024,
+        "height": 798,
+        "minWidth": 800,
+        "minHeight": 630,
+        "center": true,
+        "backgroundColor": "#000000",
+        "theme": "Dark",
+        "decorations": true,
+        "titleBarStyle": "Overlay",
+        "hiddenTitle": true
+      }
+    ]
+  }
+}

@@ -184,7 +184,7 @@
     border: 0;
   }
   .err {
-    color: var(--red, #ff3b30);
+    color: var(--alert);
   }
   .panel:focus {
     outline: none;

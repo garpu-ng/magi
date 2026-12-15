@@ -16,12 +16,13 @@
         "label": "main",
         "title": "MAGI SYSTEM",
         "width": 1024,
-        "height": 768,
+        "height": 798,
         "minWidth": 800,
-        "minHeight": 600,
+        "minHeight": 630,
         "center": true,
         "backgroundColor": "#000000",
-        "theme": "Dark"
+        "theme": "Dark",
+        "decorations": false
       }
     ],
     "security": {

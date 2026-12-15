@@ -382,8 +382,8 @@
     text-transform: uppercase;
   }
   .notice.bad {
-    color: var(--red, #ff3b30);
-    border-color: var(--red, #ff3b30);
+    color: var(--alert);
+    border-color: var(--alert);
   }
   .polmark {
     color: var(--amber-hot);

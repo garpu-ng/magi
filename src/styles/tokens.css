@@ -31,6 +31,7 @@
   --ink: #2c2020;
 
   /* type */
+  --titlebar-h: 30px;
   --font-display: "Archivo Variable", "Archivo", "Arial Narrow", sans-serif;
   --font-jp-display: "Shippori Mincho B1", "Noto Serif JP", serif;
   --font-jp-ui: "Noto Sans JP Variable", "Noto Sans JP", sans-serif;

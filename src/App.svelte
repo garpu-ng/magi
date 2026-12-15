@@ -14,6 +14,7 @@
   import Councils from "./screens/Councils.svelte";
   import SettingsPanel from "./components/SettingsPanel.svelte";
   import Palette from "./components/Palette.svelte";
+  import TitleBar from "./components/TitleBar.svelte";
   import { reset } from "./lib/deliberation.svelte";
   import { loadCouncils } from "./lib/councils.svelte";
   import { initApi, api } from "./lib/api.svelte";
@@ -72,8 +73,11 @@
   let vw = $state(window.innerWidth);
   let vh = $state(window.innerHeight);
 
-  const stack = $derived(vw < 760 || vh < 480 || vw / vh < 1);
-  const scale = $derived(Math.min(vw / W, vh / H));
+  /** Desktop: the window has no native frame, our title strip takes the top 30px. */
+  const chrome = isDesktop ? 30 : 0;
+  const ah = $derived(vh - chrome);
+  const stack = $derived(vw < 760 || ah < 480 || vw / ah < 1);
+  const scale = $derived(Math.min(vw / W, ah / H));
 
   $effect(() => {
     document.documentElement.classList.toggle("calm", settings.calm);
@@ -85,7 +89,8 @@
 
 <svelte:window bind:innerWidth={vw} bind:innerHeight={vh} onkeydown={onGlobalKey} />
 
-<div class="viewport" class:layout-stack={stack} class:layout-stage={!stack}>
+{#if isDesktop}<TitleBar />{/if}
+<div class="viewport" class:layout-stack={stack} class:layout-stage={!stack} style:top="{chrome}px">
   <div
     class="stage"
     style:width={stack ? undefined : `${W}px`}
@@ -260,8 +265,8 @@
     color: var(--amber-hot);
   }
   .tog.bad {
-    border-color: var(--red, #ff3b30);
-    color: var(--red, #ff3b30);
+    border-color: var(--alert);
+    color: var(--alert);
   }
   .tog.avail {
     background: var(--magi-green);
